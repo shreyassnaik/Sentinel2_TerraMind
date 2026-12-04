@@ -9,3 +9,25 @@ sample_data/*.tiff
 *.pt
 *.pth
 *.ckpt
+
+# Local Python environments and caches
+.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+
+# Secrets and local environment settings
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Model weights and generated outputs
+*.pt
+*.pth
+*.ckpt
+outputs/*
+!outputs/.gitkeep
+

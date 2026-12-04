@@ -1,0 +1,215 @@
+# Karnataka Land Cover Classification — Data Acquisition Configuration
+
+# Study Area Definition
+study_area:
+  name: "Bellandur-Varthur Lakes, Bengaluru Urban, Karnataka"
+  description: "Major lake complex in southeast Bengaluru known for water quality issues and urban encroachment"
+  
+  # Bounding box in WGS84 (EPSG:4326): [west, south, east, north]
+  # Approximate 11km x 9km area covering both lakes and surroundings
+  bbox:
+    - 77.6500  # West longitude
+    - 12.9000  # South latitude
+    - 77.7500  # East longitude
+    - 12.9800  # North latitude
+  
+  # Alternative: Provide a GeoJSON file path for precise boundary
+  # boundary_file: null  # e.g., "boundaries/bellandur_varthur.geojson"
+  
+  crs: "EPSG:4326"
+  
+  # Expected Sentinel-2 tile (for validation)
+  expected_tile: "T43PGS"  # UTM Zone 43N covering Bengaluru
+
+# Date Range for Imagery Acquisition
+date_range:
+  start: "2024-01-01"  # YYYY-MM-DD
+  end: "2024-03-31"    # Dry season for clearer water/land boundaries
+  
+  # Alternative date ranges for seasonal analysis:
+  # Monsoon: 2024-06-01 to 2024-09-30
+  # Post-monsoon: 2024-10-01 to 2024-11-30
+
+# Sentinel-2 Level-2A Parameters
+sentinel2:
+  collection: "sentinel-2-l2a"
+  
+  # Maximum cloud cover percentage (0-100)
+  # Lower values = clearer imagery but fewer available scenes
+  cloud_cover_max: 20
+  
+  # Required bands for the candidate land-cover model (anjanid/land-cover-ca)
+  # Order matters: BLUE, GREEN, RED, NIR_NARROW, SWIR_1, SWIR_2
+  required_bands:
+    - "B02"  # Blue (10m)
+    - "B03"  # Green (10m)
+    - "B04"  # Red (10m)
+    - "B8A"  # NIR Narrow (20m → resample to 10m)
+    - "B11"  # SWIR 1 (20m → resample to 10m)
+    - "B12"  # SWIR 2 (20m → resample to 10m)
+  
+  # Optional: Additional bands for analysis or validation
+  optional_bands:
+    - "B08"  # NIR (10m, for NDVI calculation)
+    - "SCL"  # Scene Classification Layer (20m, for cloud masking)
+  
+  # Resampling method for 20m → 10m bands
+  resample_method: "bilinear"  # Options: nearest, bilinear, cubic
+  
+  # Target resolution for processed imagery
+  target_resolution: 10  # meters
+
+# Data Sources and Priorities
+sources:
+  # Primary: Microsoft Planetary Computer STAC API
+  planetary_computer:
+    enabled: true
+    api_url: "https://planetarycomputer.microsoft.com/api/stac/v1"
+    requires_auth: true  # Subscription key needed for some operations
+    collection_id: "sentinel-2-l2a"
+  
+  # Fallback: Copernicus Data Space Ecosystem
+  copernicus:
+    enabled: true
+    api_url: "https://catalogue.dataspace.copernicus.eu/"
+    requires_auth: true  # Free registration required
+    collection_id: "SENTINEL-2"
+  
+  # Reference data sources
+  reference_data:
+    # OpenStreetMap for water features and boundaries
+    osm:
+      enabled: true
+      overpass_api: "https://overpass-api.de/api/interpreter"
+      features:
+        - "natural=water"
+        - "waterway=river"
+        - "waterway=stream"
+        - "place=city|town|village"
+    
+    # ISRO/NRSC Bhuvan (manual download)
+    bhuvan:
+      enabled: false  # Manual retrieval documented in reference manifest
+      portal_url: "https://bhuvan-app1.nrsc.gov.in/2dresources/bhuvanstore.php"
+      datasets:
+        - "LULC (1:50K scale)"
+        - "Water Bodies"
+        - "Urban Sprawl"
+
+# Download Settings
+download:
+  # Maximum total download size (GB)
+  max_size_gb: 5.0
+  
+  # Number of retry attempts for failed downloads
+  retry_attempts: 3
+  
+  # Timeout for each download attempt (seconds)
+  timeout_seconds: 300
+  
+  # Chunk size for streaming downloads (MB)
+  chunk_size_mb: 10
+  
+  # Verify file integrity after download
+  verify_checksums: true
+  
+  # Resume interrupted downloads if supported
+  resume_enabled: true
+
+# Processing Options
+processing:
+  # Clip imagery to study area extent
+  clip_to_aoi: true
+  
+  # Add buffer around study area (meters)
+  aoi_buffer_m: 500
+  
+  # Create cloud-masked output (if SCL band available)
+  apply_cloud_mask: true
+  
+  # Cloud/shadow classification codes from SCL to mask
+  # 0=no data, 1=saturated, 3=cloud shadow, 8=cloud medium, 9=cloud high, 10=thin cirrus, 11=snow
+  scl_mask_values: [0, 1, 3, 8, 9, 10, 11]
+  
+  # Create RGB preview images
+  generate_preview: true
+  
+  # Preview image size (pixels)
+  preview_size: 1024
+
+# Output Directories
+output:
+  # Base directory for all data
+  data_dir: "land_cover_app/data_acquisition/data"
+  
+  # Subdirectories (relative to data_dir)
+  raw_dir: "raw/sentinel2"
+  processed_dir: "processed/sentinel2"
+  reference_dir: "reference"
+  metadata_dir: "metadata"
+  reports_dir: "reports"
+  
+  # Overwrite existing files
+  overwrite: false
+  
+  # Save intermediate products
+  keep_intermediates: false
+
+# Validation Settings
+validation:
+  # Minimum valid pixel percentage for a scene to be usable
+  min_valid_pixels_pct: 50
+  
+  # Check that imagery intersects study area
+  require_aoi_overlap: true
+  
+  # Minimum overlap with study area (percentage)
+  min_overlap_pct: 80
+  
+  # Pixel value sanity checks
+  check_pixel_ranges: true
+  
+  # Expected reflectance range (0-1 for surface reflectance)
+  reflectance_min: -0.1  # Allow slight negative for water
+  reflectance_max: 1.5   # Allow slight overshoot
+
+# Logging and Reporting
+logging:
+  level: "INFO"  # DEBUG, INFO, WARNING, ERROR
+  file: "data/reports/acquisition.log"
+  console: true
+
+# Advanced Options
+advanced:
+  # Parallel downloads (number of concurrent downloads)
+  max_workers: 2
+  
+  # Cache STAC catalog queries (hours)
+  cache_queries_hours: 24
+  
+  # Save raw API responses for debugging
+  save_api_responses: false
+  
+  # Coordinate precision for bounding boxes (decimal places)
+  coord_precision: 6
+
+# Metadata and Attribution
+metadata:
+  project: "TerraMind-Sentinel2 Land Cover Classification"
+  purpose: "Acquire training/validation data for Karnataka land-cover mapping"
+  contact: "Research Team"
+  created: "2026-12-03"
+  
+  # Required attribution strings
+  attribution:
+    sentinel2: "Contains modified Copernicus Sentinel data [YEAR]"
+    osm: "© OpenStreetMap contributors"
+    license: "Data usage subject to source-specific licenses"
+
+# Notes and Warnings
+notes:
+  - "Band B8A, B11, B12 are natively 20m and will be resampled to 10m"
+  - "Cloud cover metadata is scene-level; local clouds may differ"
+  - "Reference datasets may require manual download from ISRO portals"
+  - "Date mismatch between imagery and reference data is expected"
+  - "This configuration is for the Bellandur-Varthur study area; adjust for other regions"

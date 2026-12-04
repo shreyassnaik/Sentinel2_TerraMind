@@ -1,0 +1,76 @@
+# Data Acquisition Dependencies for Karnataka Land Cover Classification
+# DO NOT install these automatically — review first with: pip install --dry-run
+
+# STAC Catalog Access and Satellite Data
+pystac-client>=0.7.0        # STAC API client
+planetary-computer>=1.0.0   # Microsoft Planetary Computer SDK
+odc-stac>=0.3.0            # Open Data Cube STAC loader (alternative)
+
+# Geospatial Raster Processing
+rasterio>=1.3.0            # GeoTIFF I/O and manipulation
+# Note: rasterio is already in root requirements.txt but listed here for completeness
+
+# Geospatial Vector Processing
+geopandas>=0.14.0          # Vector data handling and GeoJSON I/O
+shapely>=2.0.0             # Geometry operations
+pyproj>=3.6.0              # Coordinate reference system transformations
+fiona>=1.9.0               # Vector file I/O (dependency of geopandas)
+
+# HTTP and API Access
+requests>=2.31.0           # HTTP requests for API calls
+httpx>=0.25.0              # Modern HTTP client with async support
+aiohttp>=3.9.0             # Async HTTP for concurrent downloads
+
+# Configuration and Data Management
+pyyaml>=6.0                # YAML configuration parsing
+python-dotenv>=1.0.0       # Environment variable management
+jsonschema>=4.20.0         # JSON validation
+
+# Progress and Logging
+tqdm>=4.66.0               # Progress bars for downloads
+rich>=13.0.0               # Pretty console output (optional)
+
+# Data Validation and Quality
+Pillow>=10.0.0             # Image preview generation
+h5py>=3.10.0               # HDF5 file support (for some satellite products)
+
+# Testing (kept separate from main test dependencies)
+pytest>=7.4.0              # Test framework
+pytest-mock>=3.12.0        # Mocking for tests
+responses>=0.24.0          # Mock HTTP responses
+
+# Optional: Performance and Advanced Features
+# Uncomment if needed:
+# dask[array]>=2023.0.0    # Parallel/lazy array operations for large rasters
+# xarray>=2023.0.0         # Labeled multi-dimensional arrays
+# rioxarray>=0.15.0        # Rasterio integration for xarray
+
+# ---------------------------------------------------------------------------
+# Compatibility Notes:
+# 
+# 1. NumPy 2.x: The repository audit detected NumPy 2.4.6 in the test 
+#    environment. GeoPandas and other packages had compatibility issues
+#    with NumPy 2.0+ in mid-2024. Test with --dry-run first.
+#
+# 2. Rasterio: Already present in root requirements.txt (1.4.4 or 1.5.2).
+#    Should not conflict.
+#
+# 3. GDAL: Rasterio requires GDAL. If installation fails on Windows:
+#    - Use conda: conda install -c conda-forge gdal
+#    - Or use pre-built wheels: pip install GDAL==$(gdal-config --version)
+#
+# 4. Planetary Computer: Requires subscription key for some operations.
+#    Set environment variable: PC_SDK_SUBSCRIPTION_KEY
+#
+# ---------------------------------------------------------------------------
+# Installation Order (if issues occur):
+#
+# 1. GDAL/rasterio (may need conda or system packages)
+# 2. geopandas and spatial dependencies
+# 3. STAC and HTTP clients
+# 4. Configuration and utilities
+#
+# Test before full install:
+# pip install --dry-run -r requirements-data.txt
+#
+# ---------------------------------------------------------------------------

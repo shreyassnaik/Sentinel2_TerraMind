@@ -1,0 +1,32 @@
+# Data Acquisition .gitignore
+# Exclude large data files but keep directory structure
+
+# Raw and processed imagery (can be multi-GB)
+data/raw/
+data/processed/
+data/reference/
+
+# Keep metadata and reports (small JSON files)
+!data/metadata/.gitkeep
+!data/reports/.gitkeep
+
+# Exclude Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Exclude environment files with credentials
+.env
+*.key
+*.pem
+
+# Exclude logs
+*.log
+
+# Exclude temporary files
+*.tmp
+*.bak
+*~
+
+# Keep .gitkeep files
+!**/.gitkeep
