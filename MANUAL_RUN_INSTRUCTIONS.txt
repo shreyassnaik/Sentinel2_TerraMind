@@ -1,0 +1,40 @@
+MANUAL EXECUTION REQUIRED - PowerShell Execution Policy Blocking Commands
+================================================================================
+
+Your PowerShell execution policy is blocking all script execution.
+
+TO RUN THE COMPARISON:
+
+Option 1 - Use Command Prompt (CMD):
+-------------------------------------
+1. Open Command Prompt (cmd.exe)
+2. Navigate to: C:\GitHub stuff\wop\TerraMind-Sentinel2
+3. Run: .venv\Scripts\python.exe compare_years.py
+
+Option 2 - Run batch file:
+--------------------------
+1. Double-click: run_comparison.bat
+2. Or from CMD: run_comparison.bat
+
+Option 3 - Fix PowerShell Policy (requires admin):
+--------------------------------------------------
+1. Open PowerShell as Administrator
+2. Run: Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
+3. Then run: .\.venv\Scripts\python.exe compare_years.py
+
+WHAT THE SCRIPT WILL DO:
+========================
+1. Load 2026 classification (outputs/land_cover_2026_v2.tif)
+2. Create 2020 classification from raw Sentinel-2 data (data/raw/sentinel2/2020/)
+3. Align both to same grid
+4. Calculate change statistics
+5. Generate 7 output files in outputs/comparison/:
+   - land_cover_2020.png
+   - land_cover_2026.png
+   - land_cover_side_by_side.png
+   - land_cover_change.png
+   - class_area_comparison.png
+   - land_cover_change_stats.csv
+   - change_summary.txt
+
+EXPECTED RUNTIME: 2-5 minutes
