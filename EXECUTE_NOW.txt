@@ -1,0 +1,164 @@
+================================================================================
+TERRAMIND APPLICATION 5 - IMMEDIATE ACTIONS REQUIRED
+================================================================================
+
+STATUS: Comparison exists but has 4 CRITICAL PROBLEMS. Improved solution ready.
+
+WHAT'S WRONG:
+1. Wetland class: 0% detection (study area is LAKES, this is a failure)
+2. Classification unstable: 54.2% pixel change (expected ~10-15%)
+3. Thresholds broken: Applied to normalized data, not physical reflectance
+4. Seasonal bias: April 2020 vs Nov 2026 causes false NDVI changes
+
+WHAT I FIXED:
+✅ Created improved classifier (segmentation_inference_improved.py)
+✅ Added wetland detection using MNDWI + vegetation
+✅ Fixed threshold scale (now uses raw reflectance)
+✅ Added NDBI for built-up discrimination
+✅ Created regeneration scripts (automated)
+
+================================================================================
+ACTION 1: RUN REGENERATION (REQUIRED)
+================================================================================
+
+Open Command Prompt and run:
+
+    cd "C:\GitHub stuff\wop\TerraMind-Sentinel2"
+    run_regeneration.bat
+
+OR double-click: run_regeneration.bat
+
+This will:
+1. Classify 2020 with improved method (2-3 min)
+2. Classify 2026 with improved method (2-3 min)
+3. Regenerate all 7 comparison outputs (1 min)
+4. Run validation checks (30 sec)
+
+Total time: ~7 minutes
+
+================================================================================
+ACTION 2: VERIFY RESULTS (REQUIRED)
+================================================================================
+
+After regeneration, check:
+
+1. Wetland percentage > 0% (should detect lake margins)
+2. Change rate < 30% (more stable classification)
+3. All 7 PNG/CSV files updated in outputs/comparison/
+4. Validation reports no errors
+
+Files to check:
+- outputs/comparison/land_cover_change_stats.csv (open in Excel)
+- outputs/comparison/change_summary.txt (read findings)
+- outputs/comparison/*.png (view maps)
+
+================================================================================
+CURRENT RESULTS (FLAWED - DO NOT USE)
+================================================================================
+
+From outputs/comparison/land_cover_change_stats.csv:
+
+Class      | 2020 ha | 2026 ha | Change ha | Change %
+-----------|---------|---------|-----------|----------
+Forest     |  903.51 | 1095.84 |  +192.33  |  +4.47%
+Cropland   |  201.15 |   82.17 |  -118.98  |  -2.76%
+Built-up   | 2836.80 | 2151.09 |  -685.71  | -15.93% ⚠
+Water      |  185.67 |  260.64 |   +74.97  |  +1.74%
+Wetland    |    0.00 |    0.00 |     0.00  |   0.00% ❌
+Other      |  178.47 |  715.86 |  +537.39  | +12.48% ⚠
+
+Total pixels changed: 54.2% ⚠ (too high!)
+
+Problems:
+- Wetland: 0% is WRONG for a lake study area
+- Built-up: -15.93% impossible without demolition
+- Other: +12.48% suggests misclassification
+- Change rate: 54.2% indicates noise, not real change
+
+================================================================================
+EXPECTED RESULTS (AFTER REGENERATION)
+================================================================================
+
+Wetland: 2-8% (lake margins, marshes detected)
+Built-up: More stable (~50-60% both years)
+Other: Smaller (~5-10%)
+Change rate: 20-30% (more realistic)
+
+Forest/cropland may still show seasonal effects (this is a data limitation,
+not a classification bug).
+
+================================================================================
+IF POWERSHELL IS BLOCKED
+================================================================================
+
+You have PowerShell execution policy blocking all commands.
+
+Option 1: Use Command Prompt (cmd.exe) instead of PowerShell
+  - Open cmd.exe (not PowerShell)
+  - Run: run_regeneration.bat
+
+Option 2: Fix PowerShell policy (requires admin)
+  - Open PowerShell as Administrator
+  - Run: Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
+  - Then run: run_regeneration.bat
+
+Option 3: Manual execution
+  - Open cmd.exe
+  - Run: .venv\Scripts\python.exe regenerate_comparison_improved.py
+
+================================================================================
+NEXT STEPS AFTER REGENERATION
+================================================================================
+
+1. Verify wetland detection works (should be >0%)
+2. Check change rate is reasonable (<30%)
+3. Review comparison PNGs for visual quality
+4. Document measured class areas in final report
+
+THEN proceed to:
+5. Integrate pretrained ML model (anjanid/land-cover-ca)
+6. Compare rule-based vs ML results
+7. API endpoint integration (if needed)
+8. Frontend visualization (if needed)
+
+================================================================================
+FILES READY FOR EXECUTION
+================================================================================
+
+Classifier:
+✅ segmentation_inference_improved.py (new improved classifier)
+
+Automation:
+✅ regenerate_comparison_improved.py (full regeneration script)
+✅ run_regeneration.bat (Windows batch file)
+✅ validate_comparison.py (validation checks)
+✅ run_validation.bat (validation batch file)
+
+Documentation:
+✅ TECHNICAL_FINDINGS.md (detailed problem analysis)
+✅ EXECUTE_NOW.txt (this file)
+
+Backup:
+📦 compare_years_original.py (will be created during regeneration)
+
+================================================================================
+QUESTIONS?
+================================================================================
+
+Q: Why not use the ML model immediately?
+A: Need config.json and norm_stats.json from model repo first.
+   Improved rule-based is faster to deploy and validates data pipeline.
+
+Q: Will this fix seasonal effects?
+A: Partially. Better thresholds help, but Nov vs April NDVI still differs.
+   Proper fix: acquire same-season imagery or use ML model.
+
+Q: Is 54.2% change rate plausible?
+A: No. Realistic 6-year urban change: 5-15%. 54% indicates classifier noise.
+
+Q: Why is wetland 0%?
+A: Original classifier has no wetland rules. Improved version adds them.
+
+================================================================================
+END OF INSTRUCTIONS
+================================================================================

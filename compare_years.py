@@ -26,7 +26,7 @@ print("="*80)
 
 # Step 1: Load existing 2026 classification
 print("\n1. Loading 2026 classification...")
-path_2026 = Path("outputs/land_cover_2026_v2.tif")
+path_2026 = Path("outputs/land_cover_2026_improved.tif")
 if not path_2026.exists():
     print(f"ERROR: {path_2026} not found")
     sys.exit(1)
@@ -44,7 +44,7 @@ print(f"   Bounds: {bounds_2026}")
 
 # Step 2: Check if 2020 classification exists
 print("\n2. Checking for 2020 classification...")
-path_2020 = Path("outputs/land_cover_2020.tif")
+path_2020 = Path("outputs/land_cover_2020_improved.tif")
 
 if not path_2020.exists():
     print("   2020 classification not found, creating it...")
@@ -163,7 +163,7 @@ print("   Creating 2020 map...")
 fig, ax = plt.subplots(figsize=(10, 8))
 rgb_2020 = apply_colors(data_2020)
 ax.imshow(rgb_2020)
-ax.set_title('Land Cover Classification - 2020\n(Rule-based NDVI)', fontsize=14, fontweight='bold')
+ax.set_title('Land Cover Classification - 2020\n(Improved Spectral Indices)', fontsize=14, fontweight='bold')
 ax.axis('off')
 
 # Legend
@@ -179,7 +179,7 @@ print("   Creating 2026 map...")
 fig, ax = plt.subplots(figsize=(10, 8))
 rgb_2026 = apply_colors(data_2026)
 ax.imshow(rgb_2026)
-ax.set_title('Land Cover Classification - 2026\n(Rule-based NDVI)', fontsize=14, fontweight='bold')
+ax.set_title('Land Cover Classification - 2026\n(Improved Spectral Indices)', fontsize=14, fontweight='bold')
 ax.axis('off')
 
 patches = [mpatches.Patch(color=CLASS_COLORS[i], label=f'{CLASS_NAMES[i]} ({stats_2026[CLASS_NAMES[i]]["percentage"]:.1f}%)')
@@ -312,7 +312,7 @@ with open(summary_path, 'w') as f:
         s2026 = stats_2026[name]
         change_ha = s2026['area_ha'] - s2020['area_ha']
         change_pct = s2026['percentage'] - s2020['percentage']
-        direction = "↑" if change_ha > 0 else ("↓" if change_ha < 0 else "→")
+        direction = "+" if change_ha > 0 else ("-" if change_ha < 0 else "=")
         
         f.write(f"\n{name.upper()}:\n")
         f.write(f"  2020: {s2020['area_ha']:.2f} ha ({s2020['percentage']:.2f}%)\n")
