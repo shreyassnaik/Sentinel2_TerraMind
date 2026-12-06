@@ -54,10 +54,6 @@ html {
   background: #1a1a1a;
 }
 
-.map-tiles {
-  filter: brightness(0.6) invert(1) contrast(3) hue-rotate(200deg) saturate(0.3) invert(1);
-}
-
 /* Leaflet control styling for dark theme */
 .leaflet-control-attribution {
   background: rgba(10, 10, 10, 0.8) !important;

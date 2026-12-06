@@ -1,0 +1,13 @@
+﻿python : 
+C:\Users\being\AppData\Local\Programs\Python\Python311\python.exe: 
+can't open file 'C:\\GitHub 
+stuff\\wop\\TerraMind-Sentinel2\\frontend\\audit_database.py': 
+[Errno 2] No such file or directory
+At line:1 char:49
++ ... = [System.Text.Encoding]::UTF8; python audit_database.py 2>&1 
+| Out-F ...
++                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (C:\Users\being\...le o 
+   r directory:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 

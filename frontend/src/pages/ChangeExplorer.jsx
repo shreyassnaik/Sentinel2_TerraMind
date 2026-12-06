@@ -13,20 +13,40 @@ L.Icon.Default.mergeOptions({
 });
 
 // Map controller component to handle fitBounds
-function MapController({ selectedCandidate, candidatesGeoJSON }) {
+function MapController({ selectedCandidate, boundaryData, mapKey }) {
   const map = useMap();
 
   useEffect(() => {
+    // Priority 1: Zoom to selected candidate
     if (selectedCandidate && selectedCandidate.geometry) {
-      // Create a temporary layer to get bounds
-      const tempLayer = L.geoJSON(selectedCandidate.geometry);
-      map.fitBounds(tempLayer.getBounds(), { padding: [50, 50], maxZoom: 16 });
-    } else if (candidatesGeoJSON && !selectedCandidate) {
-      // Fit to all candidates on initial load
-      const tempLayer = L.geoJSON(candidatesGeoJSON);
-      map.fitBounds(tempLayer.getBounds(), { padding: [50, 50] });
+      try {
+        const tempLayer = L.geoJSON(selectedCandidate.geometry);
+        const bounds = tempLayer.getBounds();
+        
+        // Validate bounds before fitting
+        if (bounds.isValid()) {
+          map.fitBounds(bounds, { padding: [50, 50], maxZoom: 17 });
+        } else {
+          console.warn('Invalid candidate bounds, skipping zoom');
+        }
+      } catch (err) {
+        console.error('Failed to zoom to candidate:', err);
+      }
+    } 
+    // Priority 2: Initial load - fit to boundary
+    else if (boundaryData && mapKey === 'initial') {
+      try {
+        const tempLayer = L.geoJSON(boundaryData);
+        const bounds = tempLayer.getBounds();
+        
+        if (bounds.isValid()) {
+          map.fitBounds(bounds, { padding: [50, 50], maxZoom: 14 });
+        }
+      } catch (err) {
+        console.error('Failed to fit boundary:', err);
+      }
     }
-  }, [selectedCandidate, candidatesGeoJSON, map]);
+  }, [selectedCandidate, boundaryData, map, mapKey]);
 
   return null;
 }
@@ -41,6 +61,7 @@ export default function ChangeExplorer() {
   const [showCandidates, setShowCandidates] = useState(true);
   const [showBoundary, setShowBoundary] = useState(true);
   const [sortBy, setSortBy] = useState('area'); // 'area' or 'type'
+  const [mapKey, setMapKey] = useState('initial');
 
   // Load data on mount
   useEffect(() => {
@@ -48,15 +69,11 @@ export default function ChangeExplorer() {
       try {
         setLoading(true);
         
-        // Load candidates GeoJSON
+        // Load candidates GeoJSON (now reprojected to WGS84 by backend)
         const candidates = await api.getGeoJSON('buffer_change_polygons.geojson');
-        
-        // Transform from UTM projection to WGS84 (Leaflet uses WGS84)
-        // Note: The GeoJSON is in EPSG:32643 (UTM Zone 43N), but we'll display it as-is
-        // In production, consider using proj4leaflet for proper reprojection
         setCandidatesData(candidates);
 
-        // Load boundary
+        // Load boundary (already in WGS84)
         const boundary = await api.getGeoJSON('bellandur_boundary_osm_19751547.geojson');
         setBoundaryData(boundary);
 
@@ -97,25 +114,19 @@ export default function ChangeExplorer() {
     };
   };
 
-  // Style for boundary
+  // Style for boundary - bright cyan for visibility on satellite
   const boundaryStyle = {
-    fillColor: '#3b82f6',
-    fillOpacity: 0.1,
-    color: '#3b82f6',
-    weight: 2,
-    opacity: 0.6,
+    fillColor: 'transparent',
+    fillOpacity: 0,
+    color: '#00ffff',
+    weight: 3,
+    opacity: 0.9,
   };
 
   // Handle candidate selection
   const handleCandidateClick = (candidate) => {
     setSelectedCandidate(candidate);
   };
-
-  // Calculate center for map (Bellandur Lake approximate center)
-  const mapCenter = [12.9340, 77.6520]; // WGS84 coordinates
-  
-  // Note: The candidate polygons are in UTM (EPSG:32643), not WGS84
-  // For proper display, we should reproject them, but for now we'll note this limitation
 
   if (loading) {
     return (
@@ -210,48 +221,56 @@ export default function ChangeExplorer() {
           </div>
 
           <div className="flex-1 overflow-y-auto">
-            {sortedCandidates.map((candidate, index) => {
-              const props = candidate.properties;
-              const isSelected = selectedCandidate === candidate;
-              
-              return (
-                <button
-                  key={index}
-                  onClick={() => handleCandidateClick(candidate)}
-                  className={`w-full text-left p-4 border-b border-gray-800 transition-colors ${
-                    isSelected
-                      ? 'bg-primary/10 border-l-4 border-l-primary'
-                      : 'hover:bg-dark-elevated border-l-4 border-l-transparent'
-                  }`}
-                >
-                  <div className="flex justify-between items-start mb-2">
-                    <span className="font-medium text-sm">Candidate #{index + 1}</span>
-                    <span className="text-xs bg-red-500/20 text-red-400 px-2 py-0.5 rounded">
-                      {props.area_ha?.toFixed(2)} ha
-                    </span>
-                  </div>
-                  <div className="text-xs text-gray-400">
-                    <div>{props.change_type || 'Unknown'}</div>
-                    <div className="mt-1 text-gray-500">{props.area_m2?.toFixed(0)} m²</div>
-                  </div>
-                </button>
-              );
-            })}
+            {sortedCandidates.length === 0 ? (
+              <div className="p-8 text-center text-gray-500">
+                <div className="text-4xl mb-2">🗺</div>
+                <div className="text-sm">No candidates detected</div>
+              </div>
+            ) : (
+              sortedCandidates.map((candidate, index) => {
+                const props = candidate.properties;
+                const isSelected = selectedCandidate === candidate;
+                
+                return (
+                  <button
+                    key={index}
+                    onClick={() => handleCandidateClick(candidate)}
+                    className={`w-full text-left p-4 border-b border-gray-800 transition-colors ${
+                      isSelected
+                        ? 'bg-primary/10 border-l-4 border-l-primary'
+                        : 'hover:bg-dark-elevated border-l-4 border-l-transparent'
+                    }`}
+                  >
+                    <div className="flex justify-between items-start mb-2">
+                      <span className="font-medium text-sm">Candidate #{index + 1}</span>
+                      <span className="text-xs bg-red-500/20 text-red-400 px-2 py-0.5 rounded">
+                        {props.area_ha?.toFixed(2)} ha
+                      </span>
+                    </div>
+                    <div className="text-xs text-gray-400">
+                      <div>{props.change_type || 'Unknown'}</div>
+                      <div className="mt-1 text-gray-500">{props.area_m2?.toFixed(0)} m²</div>
+                    </div>
+                  </button>
+                );
+              })
+            )}
           </div>
         </div>
 
         {/* Map Container */}
         <div className="flex-1 relative">
           <MapContainer
-            center={mapCenter}
-            zoom={13}
+            center={[12.934, 77.652]}
+            zoom={14}
             style={{ height: '100%', width: '100%', background: '#0a0a0a' }}
             className="z-0"
           >
+            {/* Esri World Imagery - Satellite Basemap */}
             <TileLayer
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-              className="map-tiles"
+              attribution='&copy; <a href="https://www.esri.com/">Esri</a> &mdash; Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community'
+              url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+              maxZoom={19}
             />
 
             {/* Lake Boundary */}
@@ -277,31 +296,30 @@ export default function ChangeExplorer() {
 
             <MapController
               selectedCandidate={selectedCandidate}
-              candidatesGeoJSON={candidatesData}
+              boundaryData={boundaryData}
+              mapKey={mapKey}
             />
           </MapContainer>
 
           {/* Map Legend */}
-          <div className="absolute bottom-6 left-6 bg-dark-surface border border-gray-700 rounded-lg p-4 text-sm z-[1000]">
-            <div className="font-semibold mb-2">Legend</div>
-            <div className="space-y-2">
+          <div className="absolute bottom-6 left-6 bg-dark-surface border border-gray-700 rounded-lg p-4 text-sm z-[1000] shadow-lg">
+            <div className="font-semibold mb-3 text-gray-100">Legend</div>
+            <div className="space-y-2.5">
               <div className="flex items-center gap-2">
                 <div className="w-6 h-4 bg-red-500/40 border-2 border-red-500 rounded"></div>
-                <span className="text-xs">Change Candidates</span>
+                <span className="text-xs text-gray-200">Change Candidates ({candidates.length})</span>
               </div>
               <div className="flex items-center gap-2">
-                <div className="w-6 h-4 bg-blue-500/10 border-2 border-blue-500 rounded"></div>
-                <span className="text-xs">Lake Boundary (OSM)</span>
+                <div className="w-6 h-4 border-2 border-cyan-400 rounded bg-transparent"></div>
+                <span className="text-xs text-gray-200">Lake Boundary (OSM)</span>
               </div>
             </div>
-          </div>
-
-          {/* Coordinate System Warning */}
-          <div className="absolute top-6 left-6 bg-yellow-900/80 border border-yellow-700 rounded-lg p-3 text-xs max-w-md z-[1000]">
-            <div className="font-semibold text-yellow-300 mb-1">⚠ Coordinate System Notice</div>
-            <div className="text-yellow-200">
-              Candidate polygons are in UTM Zone 43N (EPSG:32643). Visual alignment with basemap may appear offset. 
-              This is a known limitation pending coordinate reprojection implementation.
+            <div className="mt-3 pt-3 border-t border-gray-700">
+              <div className="text-xs text-gray-400">
+                <div className="font-medium text-gray-300 mb-1">Basemap</div>
+                <div>Esri World Imagery</div>
+                <div className="mt-1">CRS: WGS84 (EPSG:4326)</div>
+              </div>
             </div>
           </div>
         </div>
@@ -378,8 +396,8 @@ export default function ChangeExplorer() {
                       <div>NDVI, NDWI, MNDWI, NDBI</div>
                     </div>
                     <div>
-                      <div className="text-gray-400 mb-1">Coordinate System:</div>
-                      <div>EPSG:32643 (UTM Zone 43N)</div>
+                      <div className="text-gray-400 mb-1">Original CRS:</div>
+                      <div>EPSG:32643 (UTM Zone 43N, reprojected to WGS84 for display)</div>
                     </div>
                     <div>
                       <div className="text-gray-400 mb-1">Detection Config:</div>
@@ -398,9 +416,6 @@ export default function ChangeExplorer() {
                       actual unauthorized land use change.
                     </p>
                   </div>
-                  <button className="w-full mt-3 bg-primary hover:bg-primary/90 text-white py-2 px-4 rounded transition-colors text-sm">
-                    Create Alert for Review
-                  </button>
                 </div>
               </div>
             </>

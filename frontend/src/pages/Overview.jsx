@@ -154,7 +154,7 @@ export default function Overview() {
                 </li>
                 <li className="flex items-start">
                   <span className="text-primary mr-2">•</span>
-                  <span><strong>Lake Area:</strong> {monitoringSummary?.metadata?.boundary_area_ha?.toFixed(2) || '315.36'} ha</span>
+                  <span><strong>Lake Area:</strong> {monitoringSummary?.metadata?.boundary_area_ha ? `${monitoringSummary.metadata.boundary_area_ha.toFixed(2)} ha` : 'Loading...'}</span>
                 </li>
                 <li className="flex items-start">
                   <span className="text-primary mr-2">•</span>
@@ -162,15 +162,15 @@ export default function Overview() {
                 </li>
                 <li className="flex items-start">
                   <span className="text-primary mr-2">•</span>
-                  <span><strong>CRS:</strong> {monitoringSummary?.metadata?.crs || 'EPSG:32643'} (UTM Zone 43N)</span>
+                  <span><strong>CRS:</strong> {monitoringSummary?.metadata?.crs || 'Loading...'}</span>
                 </li>
                 <li className="flex items-start">
                   <span className="text-primary mr-2">•</span>
-                  <span><strong>Resolution:</strong> {monitoringSummary?.metadata?.pixel_resolution_m || '30'}m pixel size</span>
+                  <span><strong>Resolution:</strong> {monitoringSummary?.metadata?.pixel_resolution_m ? `${monitoringSummary.metadata.pixel_resolution_m}m` : 'Loading...'} pixel size</span>
                 </li>
                 <li className="flex items-start">
                   <span className="text-primary mr-2">•</span>
-                  <span><strong>Buffer Zone:</strong> {monitoringSummary?.metadata?.buffer_distance_m || '100'}m monitoring area</span>
+                  <span><strong>Buffer Zone:</strong> {monitoringSummary?.metadata?.buffer_distance_m ? `${monitoringSummary.metadata.buffer_distance_m}m` : 'Loading...'} monitoring area</span>
                 </li>
               </ul>
             </div>
@@ -179,11 +179,11 @@ export default function Overview() {
               <ul className="space-y-2 text-sm text-gray-600">
                 <li className="flex items-start">
                   <span className="text-primary mr-2">•</span>
-                  <span><strong>Baseline:</strong> {monitoringSummary?.metadata?.dates?.['2020'] || 'April 13, 2020'}</span>
+                  <span><strong>Baseline:</strong> {monitoringSummary?.metadata?.dates?.['2020'] || 'Loading...'}</span>
                 </li>
                 <li className="flex items-start">
                   <span className="text-primary mr-2">•</span>
-                  <span><strong>Recent:</strong> {monitoringSummary?.metadata?.dates?.['2026'] || 'November 23, 2026'}</span>
+                  <span><strong>Recent:</strong> {monitoringSummary?.metadata?.dates?.['2026'] || 'Loading...'}</span>
                 </li>
                 <li className="flex items-start">
                   <span className="text-primary mr-2">•</span>
@@ -195,11 +195,11 @@ export default function Overview() {
                 </li>
                 <li className="flex items-start">
                   <span className="text-primary mr-2">•</span>
-                  <span><strong>Analysis Date:</strong> {monitoringSummary?.metadata?.analysis_date || '2026-12-06'}</span>
+                  <span><strong>Analysis Date:</strong> {monitoringSummary?.metadata?.analysis_date || 'Loading...'}</span>
                 </li>
                 <li className="flex items-start">
                   <span className="text-primary mr-2">•</span>
-                  <span><strong>Candidates Detected:</strong> {monitoringSummary?.zone3_buffer?.changes_to_buildup?.polygon_count || '9'}</span>
+                  <span><strong>Candidates Detected:</strong> {monitoringSummary?.zone3_buffer?.changes_to_buildup?.polygon_count ?? 'Loading...'}</span>
                 </li>
               </ul>
             </div>

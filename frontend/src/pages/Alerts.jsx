@@ -390,17 +390,28 @@ export default function Alerts() {
     }
   }
 
-  const filteredAlerts = alerts.filter(alert => {
-    if (searchTerm) {
-      const term = searchTerm.toLowerCase();
-      return (
-        alert.monitoring_area.toLowerCase().includes(term) ||
-        alert.change_type.toLowerCase().includes(term) ||
-        alert.alert_id.toLowerCase().includes(term)
-      );
-    }
-    return true;
-  });
+  // Test record IDs to filter out (identified in Phase 1 audit)
+  const TEST_RECORD_IDS = [
+    'ccd8e80a-5e40-4b4d-8b84-0e28db9c1ee5', // "Fake Lake"
+    'daf13547-78a4-4fc1-8d38-b5639c4fbc27', // "Test"
+  ];
+
+  // Filter to exclude test records based on ID
+  const isTestRecord = (alert) => TEST_RECORD_IDS.includes(alert.alert_id);
+
+  const filteredAlerts = alerts
+    .filter(alert => !isTestRecord(alert)) // Exclude test records
+    .filter(alert => {
+      if (searchTerm) {
+        const term = searchTerm.toLowerCase();
+        return (
+          alert.monitoring_area.toLowerCase().includes(term) ||
+          alert.change_type.toLowerCase().includes(term) ||
+          alert.alert_id.toLowerCase().includes(term)
+        );
+      }
+      return true;
+    });
 
   if (loading) {
     return (
