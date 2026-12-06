@@ -1,0 +1,76 @@
+{
+  "type": "FeatureCollection",
+  "name": "Bellandur Lake Approximate Boundary",
+  "crs": {
+    "type": "name",
+    "properties": {
+      "name": "EPSG:4326"
+    }
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Bellandur Lake",
+        "source": "Approximate boundary for analysis",
+        "method": "Created from known coordinates and typical lake geometry",
+        "center_lat": 12.9344,
+        "center_lon": 77.6805,
+        "note": "APPROXIMATE boundary for pilot analysis. Requires validation against official cadastral survey data before use in legal/regulatory applications.",
+        "warning": "NOT a legally certified boundary",
+        "crs": "EPSG:4326",
+        "imagery_bounds": {
+          "west": 77.62338638305665,
+          "south": 12.901671411326408,
+          "east": 77.6946258544922,
+          "north": 12.95060997857912
+        },
+        "area_hectares": 459.42,
+        "area_km2": 4.594
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              77.6655,
+              12.9344
+            ],
+            [
+              77.6685,
+              12.940900000000001
+            ],
+            [
+              77.6805,
+              12.9422
+            ],
+            [
+              77.6925,
+              12.940900000000001
+            ],
+            [
+              77.6955,
+              12.9344
+            ],
+            [
+              77.6925,
+              12.9279
+            ],
+            [
+              77.6805,
+              12.9266
+            ],
+            [
+              77.6685,
+              12.9279
+            ],
+            [
+              77.6655,
+              12.9344
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}
