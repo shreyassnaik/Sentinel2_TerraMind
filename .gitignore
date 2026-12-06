@@ -31,3 +31,10 @@ __pycache__/
 outputs/*
 !outputs/.gitkeep
 
+
+# API temporary directories
+temp_uploads/
+temp_results/
+*.zip
+test_output.*
+temp_*.zip
