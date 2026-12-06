@@ -19,3 +19,10 @@ numpy
 # These versions are documented for reference, not pinned as strict
 # requirements. torchvision and timm are pulled in by terratorch.
 # ---------------------------------------------------------------------------
+
+# API and testing dependencies
+fastapi
+uvicorn
+python-multipart
+pydantic
+requests  # For API testing

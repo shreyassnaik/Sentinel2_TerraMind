@@ -1,0 +1,5 @@
+﻿Health OK: {'status': 'healthy', 'service': 'land-cover-classification', 'timestamp': '2026-12-06T14:04:24.575817', 'classification_method': 'rule-based_ndvi_thresholding', 'note': 'NOT using machine learning model'}
+Root OK: No message
+Alert created: daf13547-78a4-4fc1-8d38-b5639c4fbc27, status=new
+
+ALL TESTS PASSED

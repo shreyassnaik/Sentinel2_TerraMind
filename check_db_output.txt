@@ -1,0 +1,37 @@
+﻿
+Total alerts in database: 1
+
+Alert Records:
+----------------------------------------------------------------------------------------------------
+ID: 774d2070-6a1b-4143-b043-27aaa03df63e
+  Area: Bellandur Lake, Change: To_Built-up, Size: 0.54 ha
+  Status: under_review
+  Detected: 2026-12-06T13:18:46.698553
+
+Total status history entries: 2
+
+Recent Status Changes:
+----------------------------------------------------------------------------------------------------
+new -> under_review at 2026-12-06T13:18:58.923410
+  Note: Starting investigation
+None -> new at 2026-12-06T13:18:46.698553
+  Note: Alert created from detected candidate
+python : Traceback (most recent call last):
+At line:1 char:1
++ python check_database.py 2>&1 | Out-File -Encoding UTF8 -FilePath 
+che ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Traceback (most recent 
+    call last)::String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  File "C:\GitHub stuff\wop\TerraMind-Sentinel2\check_database.py", 
+line 58, in <module>
+    print("\n\u2713 Database check complete")
+  File "C:\Users\being\AppData\Local\Programs\Python\Python311\Lib\e
+ncodings\cp1252.py", line 19, in encode
+    return 
+codecs.charmap_encode(input,self.errors,encoding_table)[0]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+UnicodeEncodeError: 'charmap' codec can't encode character '\u2713' 
+in position 2: character maps to <undefined>

@@ -1,0 +1,25 @@
+﻿
+Database Verification Status
+============================================================
+Total alerts: 8
+By status: {'dismissed': 1, 'new': 4, 'resolved': 1, 'under_review': 2}
+History entries: 14
+
+Recent alerts:
+  Fake Lake            | new             | 2026-12-06T14:04:42
+  Test                 | new             | 2026-12-06T14:04:28
+  Bellandur Lake       | new             | 2026-12-06T14:04:01
+  Bellandur Lake       | under_review    | 2026-12-06T14:03:32
+  Bellandur Lake       | dismissed       | 2026-12-06T14:03:26
+  Bellandur Lake       | resolved        | 2026-12-06T14:03:22
+  Bellandur Lake       | new             | 2026-12-06T14:03:20
+  Bellandur Lake       | under_review    | 2026-12-06T13:18:46
+
+Verification evidence found:
+  - Dismissed terminal state tested (1 alert(s))
+  - Resolved terminal state tested (1 alert(s))
+  - Under review tested (2 alert(s))
+  - Multiple status transitions recorded
+  - Avg 1.8 history entries per alert
+
+Conclusion: Multiple verification tests have executed successfully

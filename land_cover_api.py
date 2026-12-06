@@ -31,6 +31,15 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 
+# Alert system imports
+from alert_models import (
+    AlertCreateRequest, AlertCreateResponse, AlertListResponse,
+    AlertDetail, AlertStatusUpdateRequest, AlertStatusUpdateResponse,
+    AlertNoteRequest, AlertNoteResponse, AlertHistoryResponse,
+    AlertStatus, is_valid_status_transition
+)
+from alert_database import AlertDatabase
+
 # Configuration
 TEMP_DIR = Path("temp_uploads")
 RESULTS_DIR = Path("temp_results")
@@ -78,6 +87,9 @@ app.add_middleware(
 
 # Job storage (in-memory - use database for production)
 jobs = {}
+
+# Alert database (persistent storage)
+alert_db = None  # Initialized in startup event
 
 
 def extract_zip(zip_path: Path, extract_to: Path) -> None:
@@ -490,9 +502,283 @@ async def delete_results(job_id: str):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+# =============================================================================
+# ALERT & INVESTIGATION SYSTEM ENDPOINTS
+# =============================================================================
+
+@app.post("/alerts", response_model=AlertCreateResponse, status_code=201)
+async def create_alert(request: AlertCreateRequest):
+    """
+    Create an alert from a detected change candidate.
+    
+    Automatically prevents duplicates based on monitoring area, dates, 
+    change type, and geometry. If a matching alert already exists (and is 
+    not dismissed), returns the existing alert ID.
+    
+    **Note:** This creates a candidate detection record, NOT a confirmed 
+    environmental violation. All alerts require field verification.
+    """
+    try:
+        alert_data = request.dict()
+        alert_id, is_new = alert_db.create_alert(alert_data)
+        
+        if is_new:
+            return AlertCreateResponse(
+                alert_id=alert_id,
+                status=AlertStatus.NEW,
+                created_at=datetime.utcnow().isoformat(),
+                message="Alert created successfully from detected candidate"
+            )
+        else:
+            # Duplicate found, return existing
+            existing = alert_db.get_alert(alert_id)
+            return AlertCreateResponse(
+                alert_id=alert_id,
+                status=AlertStatus(existing['status']),
+                created_at=existing['created_at'],
+                message="Duplicate candidate detected - returning existing alert"
+            )
+    
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to create alert: {str(e)}")
+
+
+@app.get("/alerts", response_model=AlertListResponse)
+async def list_alerts(
+    status: Optional[str] = None,
+    change_type: Optional[str] = None,
+    monitoring_area: Optional[str] = None,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+    limit: int = 100,
+    offset: int = 0
+):
+    """
+    List alerts with optional filtering.
+    
+    **Filters:**
+    - `status`: Filter by review status (new, under_review, confirmed, dismissed, resolved)
+    - `change_type`: Filter by detected change type
+    - `monitoring_area`: Filter by monitoring area name (partial match)
+    - `date_from`: Filter by detection date (ISO format, inclusive)
+    - `date_to`: Filter by detection date (ISO format, inclusive)
+    - `limit`: Maximum results to return (default: 100)
+    - `offset`: Number of results to skip for pagination
+    
+    Returns alerts ordered by detection date (newest first).
+    """
+    try:
+        alerts = alert_db.list_alerts(
+            status=status,
+            change_type=change_type,
+            monitoring_area=monitoring_area,
+            date_from=date_from,
+            date_to=date_to,
+            limit=limit,
+            offset=offset
+        )
+        
+        # Convert to summary format
+        from alert_models import AlertSummary
+        summaries = [
+            AlertSummary(
+                alert_id=a['alert_id'],
+                monitoring_area=a['monitoring_area'],
+                change_type=a['change_type'],
+                area_ha=a['area_ha'],
+                status=AlertStatus(a['status']),
+                detected_at=a['detected_at'],
+                created_at=a['created_at'],
+                updated_at=a['updated_at']
+            )
+            for a in alerts
+        ]
+        
+        return AlertListResponse(count=len(summaries), alerts=summaries)
+    
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to list alerts: {str(e)}")
+
+
+@app.get("/alerts/{alert_id}", response_model=AlertDetail)
+async def get_alert(alert_id: str):
+    """
+    Get detailed information for a specific alert.
+    
+    Returns full alert details including geometry, detection parameters,
+    source data references, and current status.
+    """
+    alert = alert_db.get_alert(alert_id)
+    
+    if not alert:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    
+    try:
+        # Parse JSON fields
+        geometry = json.loads(alert['geometry'])
+        
+        return AlertDetail(
+            alert_id=alert['alert_id'],
+            monitoring_area=alert['monitoring_area'],
+            boundary_source=alert['boundary_source'],
+            boundary_id=alert['boundary_id'],
+            change_type=alert['change_type'],
+            geometry=geometry,
+            area_m2=alert['area_m2'],
+            area_ha=alert['area_ha'],
+            centroid_x=alert['centroid_x'],
+            centroid_y=alert['centroid_y'],
+            crs=alert['crs'],
+            source_date_1=alert['source_date_1'],
+            source_date_2=alert['source_date_2'],
+            source_files=alert['source_files'],
+            detection_config=alert['detection_config'],
+            comparison_id=alert['comparison_id'],
+            candidate_key=alert['candidate_key'],
+            detected_at=alert['detected_at'],
+            status=AlertStatus(alert['status']),
+            created_at=alert['created_at'],
+            updated_at=alert['updated_at'],
+            notes=alert['notes']
+        )
+    
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to retrieve alert: {str(e)}")
+
+
+@app.patch("/alerts/{alert_id}/status", response_model=AlertStatusUpdateResponse)
+async def update_alert_status(alert_id: str, request: AlertStatusUpdateRequest):
+    """
+    Update alert review status.
+    
+    **Status Workflow:**
+    - `new` → `under_review`, `dismissed`
+    - `under_review` → `confirmed`, `dismissed`, `resolved`
+    - `confirmed` → `resolved`
+    - `dismissed` → (terminal state)
+    - `resolved` → (terminal state)
+    
+    Invalid transitions will be rejected with 400 error.
+    
+    Optionally include investigation notes with the status change.
+    """
+    alert = alert_db.get_alert(alert_id)
+    
+    if not alert:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    
+    try:
+        old_status = alert['status']
+        updated = alert_db.update_status(
+            alert_id=alert_id,
+            new_status=request.new_status.value,
+            notes=request.notes,
+            changed_by=request.changed_by
+        )
+        
+        if not updated:
+            raise HTTPException(status_code=404, detail="Alert not found")
+        
+        return AlertStatusUpdateResponse(
+            alert_id=alert_id,
+            old_status=old_status,
+            new_status=request.new_status.value,
+            updated_at=datetime.utcnow().isoformat(),
+            message=f"Status updated: {old_status} → {request.new_status.value}"
+        )
+    
+    except ValueError as e:
+        # Invalid status transition
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to update status: {str(e)}")
+
+
+@app.post("/alerts/{alert_id}/notes", response_model=AlertNoteResponse)
+async def add_alert_note(alert_id: str, request: AlertNoteRequest):
+    """
+    Add an investigation note to an alert.
+    
+    Notes are appended with timestamp and author attribution.
+    All notes are preserved in the alert record.
+    """
+    success = alert_db.add_note(
+        alert_id=alert_id,
+        note=request.note,
+        author=request.author
+    )
+    
+    if not success:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    
+    return AlertNoteResponse(
+        alert_id=alert_id,
+        note_added=request.note,
+        added_at=datetime.utcnow().isoformat(),
+        message="Investigation note added successfully"
+    )
+
+
+@app.get("/alerts/{alert_id}/history", response_model=AlertHistoryResponse)
+async def get_alert_history(alert_id: str):
+    """
+    Get status change history for an alert.
+    
+    Returns all status transitions with timestamps, notes, and attribution.
+    Useful for audit trail and investigation tracking.
+    """
+    alert = alert_db.get_alert(alert_id)
+    
+    if not alert:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    
+    try:
+        history_records = alert_db.get_history(alert_id)
+        
+        from alert_models import AlertStatusHistory
+        history = [
+            AlertStatusHistory(
+                history_id=h['history_id'],
+                alert_id=h['alert_id'],
+                old_status=h['old_status'],
+                new_status=h['new_status'],
+                changed_at=h['changed_at'],
+                changed_by=h['changed_by'],
+                notes=h['notes']
+            )
+            for h in history_records
+        ]
+        
+        return AlertHistoryResponse(alert_id=alert_id, history=history)
+    
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to retrieve history: {str(e)}")
+
+
+@app.get("/alerts/statistics/summary")
+async def get_alert_statistics():
+    """
+    Get alert statistics summary.
+    
+    Returns counts by status, change type, and total affected area.
+    """
+    try:
+        stats = alert_db.get_statistics()
+        return stats
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to retrieve statistics: {str(e)}")
+
+
+# =============================================================================
+# END ALERT ENDPOINTS
+# =============================================================================
+
+
 @app.on_event("startup")
 async def startup_event():
-    """Clean up old temp files on startup."""
+    """Clean up old temp files and initialize alert database on startup."""
+    global alert_db
+    
     print("="*80)
     print("TerraMind Land-Cover Classification API")
     print("="*80)
@@ -504,6 +790,12 @@ async def startup_event():
     print("Classification method: Rule-based spectral indices")
     print("Indices: NDVI, NDWI, MNDWI, NDBI")
     print("⚠ NOT using machine learning model")
+    print("-"*80)
+    print("Initializing Alert & Investigation System...")
+    
+    # Initialize alert database
+    alert_db = AlertDatabase()
+    print(f"Alert database: {alert_db.db_path}")
     print("="*80)
 
 
