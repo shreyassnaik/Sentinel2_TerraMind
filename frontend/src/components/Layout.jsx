@@ -72,9 +72,9 @@ export default function Layout() {
             {/* Logo */}
             <NavLink to="/" className="flex items-center space-x-3">
               <div className="w-10 h-10 bg-gradient-to-br from-primary to-primary-light rounded-lg flex items-center justify-center shadow-sm">
-                <span className="text-white font-bold text-xl">T</span>
+                <span className="text-white font-bold text-xl">G</span>
               </div>
-              <span className="text-xl font-bold text-gray-900">TerraMind</span>
+              <span className="text-xl font-bold text-gray-900">Geo-Spectra</span>
             </NavLink>
 
             {/* Navigation Links */}
@@ -118,9 +118,9 @@ export default function Layout() {
             <div>
               <div className="flex items-center space-x-3 mb-4">
                 <div className="w-8 h-8 bg-gradient-to-br from-primary to-primary-light rounded-lg flex items-center justify-center">
-                  <span className="text-white font-bold">T</span>
+                  <span className="text-white font-bold">G</span>
                 </div>
-                <span className="font-bold text-gray-900">TerraMind</span>
+                <span className="font-bold text-gray-900">Geo-Spectra</span>
               </div>
               <p className="text-sm text-gray-600">
                 Geospatial land-cover monitoring and change investigation platform powered by Sentinel-2 satellite imagery.
@@ -149,7 +149,7 @@ export default function Layout() {
           </div>
           
           <div className="mt-8 pt-8 border-t border-gray-200 text-center text-sm text-gray-500">
-            <p>© 2026 TerraMind. Environmental monitoring platform.</p>
+            <p>© 2026 Geo-Spectra. Environmental monitoring platform.</p>
           </div>
         </div>
       </footer>
