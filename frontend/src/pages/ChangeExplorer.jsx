@@ -130,7 +130,7 @@ export default function ChangeExplorer() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-dark text-white flex items-center justify-center">
+      <div className="min-h-screen bg-dark/95 text-white flex items-center justify-center">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
           <p className="text-gray-400">Loading monitoring data...</p>
@@ -141,7 +141,7 @@ export default function ChangeExplorer() {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-dark text-white flex items-center justify-center">
+      <div className="min-h-screen bg-dark/95 text-white flex items-center justify-center">
         <div className="text-center max-w-md">
           <div className="text-red-500 text-5xl mb-4">⚠</div>
           <h2 className="text-2xl font-bold mb-2">Failed to Load Data</h2>

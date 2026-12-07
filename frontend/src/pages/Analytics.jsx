@@ -97,7 +97,7 @@ export default function Analytics() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-white flex items-center justify-center">
+      <div className="min-h-screen flex items-center justify-center" style={{ background: 'transparent' }}>
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
           <p className="text-gray-600">Loading analytics...</p>
@@ -108,7 +108,7 @@ export default function Analytics() {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-white flex items-center justify-center">
+      <div className="min-h-screen flex items-center justify-center" style={{ background: 'transparent' }}>
         <div className="text-center max-w-md">
           <div className="text-red-500 text-5xl mb-4">⚠</div>
           <h2 className="text-2xl font-bold mb-2">Failed to Load Analytics</h2>
@@ -143,7 +143,7 @@ export default function Analytics() {
   const wetlandChange = ((wetland2026 - wetland2020) / wetland2020 * 100).toFixed(1);
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen" style={{ background: 'transparent' }}>
       <div className="max-w-7xl mx-auto px-6 py-8">
         {/* Header */}
         <div className="mb-8">

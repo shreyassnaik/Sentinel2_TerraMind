@@ -1,5 +1,22 @@
 import { useEffect, useState } from 'react';
 import { api } from '../services/api';
+import { 
+  Map, 
+  Mountain, 
+  BarChart3, 
+  FileText, 
+  FileJson, 
+  Table2, 
+  TrendingUp, 
+  PieChart, 
+  Network, 
+  Target, 
+  Sparkles, 
+  Image, 
+  Map as MapIcon,
+  Download,
+  AlertTriangle
+} from 'lucide-react';
 
 function ExportCard({ title, description, items, onExport, loading }) {
   return (
@@ -15,15 +32,18 @@ function ExportCard({ title, description, items, onExport, loading }) {
             className="w-full text-left px-4 py-3 bg-gray-50 hover:bg-gray-100 disabled:bg-gray-100 disabled:cursor-not-allowed border border-gray-200 rounded-lg transition-colors flex items-center justify-between group"
           >
             <div className="flex items-center gap-3">
-              <span className="text-2xl">{item.icon}</span>
+              <div className="text-primary flex-shrink-0">
+                {item.icon}
+              </div>
               <div>
                 <div className="font-medium text-gray-900">{item.name}</div>
                 <div className="text-xs text-gray-500">{item.subtitle}</div>
               </div>
             </div>
-            <span className="text-primary opacity-0 group-hover:opacity-100 transition-opacity">
-              {loading ? '...' : '↓'}
-            </span>
+            <Download 
+              size={18} 
+              className="text-primary opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" 
+            />
           </button>
         ))}
       </div>
@@ -291,7 +311,7 @@ export default function Reports() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-white flex items-center justify-center">
+      <div className="min-h-screen flex items-center justify-center" style={{ background: 'transparent' }}>
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
           <p className="text-gray-600">Loading report data...</p>
@@ -302,9 +322,11 @@ export default function Reports() {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-white flex items-center justify-center">
+      <div className="min-h-screen flex items-center justify-center" style={{ background: 'transparent' }}>
         <div className="text-center max-w-md">
-          <div className="text-red-500 text-5xl mb-4">⚠</div>
+          <div className="text-red-500 mb-4 flex justify-center">
+            <FileText size={64} strokeWidth={1.5} />
+          </div>
           <h2 className="text-2xl font-bold mb-2">Failed to Load Data</h2>
           <p className="text-gray-600 mb-4">{error}</p>
         </div>
@@ -314,13 +336,13 @@ export default function Reports() {
 
   const geospatialExports = [
     {
-      icon: '🗺',
+      icon: <Map size={24} />,
       name: 'Change Candidates (GeoJSON)',
       subtitle: `${candidatesData?.features?.length || 0} polygons`,
       type: 'geojson-candidates',
     },
     {
-      icon: '🏞',
+      icon: <Mountain size={24} />,
       name: 'Lake Boundary (GeoJSON)',
       subtitle: 'OSM reference boundary',
       type: 'geojson-boundary',
@@ -329,19 +351,19 @@ export default function Reports() {
 
   const dataExports = [
     {
-      icon: '📊',
+      icon: <BarChart3 size={24} />,
       name: 'Monitoring Summary (JSON)',
       subtitle: 'Complete analysis data',
       type: 'json-summary',
     },
     {
-      icon: '📄',
+      icon: <FileText size={24} />,
       name: 'Investigation Report (TXT)',
       subtitle: 'Human-readable report',
       type: 'text-report',
     },
     {
-      icon: '📋',
+      icon: <Table2 size={24} />,
       name: 'Candidates List (CSV)',
       subtitle: 'Spreadsheet format',
       type: 'csv-candidates',
@@ -350,35 +372,35 @@ export default function Reports() {
 
   const visualizationExports = [
     {
-      icon: '📈',
+      icon: <PieChart size={24} />,
       name: 'Three-Zone Composition',
       subtitle: 'PNG visualization',
       type: 'visualization',
       filename: 'three_zone_composition.png',
     },
     {
-      icon: '📊',
+      icon: <TrendingUp size={24} />,
       name: 'Land Cover Area Comparison',
       subtitle: 'PNG visualization',
       type: 'visualization',
       filename: 'land_cover_area_comparison.png',
     },
     {
-      icon: '🔀',
+      icon: <Network size={24} />,
       name: 'Transition Matrix',
       subtitle: 'PNG visualization',
       type: 'visualization',
       filename: 'land_cover_transition_matrix.png',
     },
     {
-      icon: '🎯',
+      icon: <Target size={24} />,
       name: 'Buffer Candidate Ranking',
       subtitle: 'PNG visualization',
       type: 'visualization',
       filename: 'buffer_candidate_ranking.png',
     },
     {
-      icon: '🌈',
+      icon: <Sparkles size={24} />,
       name: 'Spectral Index Diagnostics',
       subtitle: 'PNG visualization',
       type: 'visualization',
@@ -388,21 +410,21 @@ export default function Reports() {
 
   const comparisonExports = [
     {
-      icon: '🖼',
+      icon: <Image size={24} />,
       name: 'Side-by-Side Comparison',
       subtitle: 'PNG image',
       type: 'comparison',
       filename: 'land_cover_side_by_side.png',
     },
     {
-      icon: '🗺',
+      icon: <MapIcon size={24} />,
       name: 'Land Cover Change Map',
       subtitle: 'PNG image',
       type: 'comparison',
       filename: 'land_cover_change.png',
     },
     {
-      icon: '📊',
+      icon: <BarChart3 size={24} />,
       name: 'Class Area Comparison Chart',
       subtitle: 'PNG image',
       type: 'comparison',
@@ -411,7 +433,7 @@ export default function Reports() {
   ];
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen" style={{ background: 'transparent' }}>
       <div className="max-w-7xl mx-auto px-6 py-8">
         {/* Header */}
         <div className="mb-8">
@@ -461,7 +483,7 @@ export default function Reports() {
               />
             ) : (
               <div className="text-center py-12 text-gray-500">
-                <div className="text-4xl mb-2">📄</div>
+                <FileText size={48} className="mx-auto mb-2" strokeWidth={1.5} />
                 <div className="text-sm">Select a preview option above</div>
               </div>
             )}
@@ -509,25 +531,35 @@ export default function Reports() {
 
         {/* Export Notes */}
         <div className="mt-8 bg-blue-50 border border-blue-200 rounded-lg p-6">
-          <h3 className="font-semibold text-blue-900 mb-3">📋 Export Information</h3>
-          <div className="text-sm text-blue-800 space-y-2">
-            <p><strong>GeoJSON Files:</strong> Coordinate system is {monitoringSummary?.metadata?.crs || 'EPSG:32643'} (UTM Zone 43N). May require reprojection for web mapping.</p>
-            <p><strong>CSV Files:</strong> UTF-8 encoding, comma-separated values, includes header row.</p>
-            <p><strong>Text Reports:</strong> Plain text format, monospaced font recommended for proper alignment.</p>
-            <p><strong>PNG Images:</strong> High-resolution visualizations suitable for reports and presentations.</p>
-            <p><strong>JSON Data:</strong> Complete structured data including metadata, statistics, and limitations.</p>
+          <div className="flex items-start gap-3">
+            <FileJson size={24} className="text-blue-700 flex-shrink-0 mt-0.5" />
+            <div>
+              <h3 className="font-semibold text-blue-900 mb-3">Export Information</h3>
+              <div className="text-sm text-blue-800 space-y-2">
+                <p><strong>GeoJSON Files:</strong> Coordinate system is {monitoringSummary?.metadata?.crs || 'EPSG:32643'} (UTM Zone 43N). May require reprojection for web mapping.</p>
+                <p><strong>CSV Files:</strong> UTF-8 encoding, comma-separated values, includes header row.</p>
+                <p><strong>Text Reports:</strong> Plain text format, monospaced font recommended for proper alignment.</p>
+                <p><strong>PNG Images:</strong> High-resolution visualizations suitable for reports and presentations.</p>
+                <p><strong>JSON Data:</strong> Complete structured data including metadata, statistics, and limitations.</p>
+              </div>
+            </div>
           </div>
         </div>
 
         {/* Usage Notice */}
         <div className="mt-6 bg-yellow-50 border border-yellow-200 rounded-lg p-6">
-          <h3 className="font-semibold text-yellow-900 mb-3">⚠ Data Usage Notice</h3>
-          <div className="text-sm text-yellow-800 space-y-1">
-            <p>• All exported data represents algorithm-generated candidates, not confirmed violations</p>
-            <p>• Field verification is required before any enforcement action</p>
-            <p>• Seasonal mismatch between observations affects classification accuracy</p>
-            <p>• No ground-truth validation has been conducted</p>
-            <p>• OSM boundary data is for reference only, not legal cadastral boundaries</p>
+          <div className="flex items-start gap-3">
+            <AlertTriangle size={24} className="text-yellow-700 flex-shrink-0 mt-0.5" />
+            <div>
+              <h3 className="font-semibold text-yellow-900 mb-3">Data Usage Notice</h3>
+              <div className="text-sm text-yellow-800 space-y-1">
+                <p>• All exported data represents algorithm-generated candidates, not confirmed violations</p>
+                <p>• Field verification is required before any enforcement action</p>
+                <p>• Seasonal mismatch between observations affects classification accuracy</p>
+                <p>• No ground-truth validation has been conducted</p>
+                <p>• OSM boundary data is for reference only, not legal cadastral boundaries</p>
+              </div>
+            </div>
           </div>
         </div>
       </div>

@@ -45,7 +45,7 @@ export default function Overview() {
   }, [])
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen" style={{ background: 'transparent' }}>
       {/* Hero Section with Aurora */}
       <section className="relative overflow-hidden">
         {/* Aurora Background */}
