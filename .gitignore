@@ -31,10 +31,17 @@ __pycache__/
 outputs/*
 !outputs/.gitkeep
 
-
 # API temporary directories
 temp_uploads/
 temp_results/
 *.zip
 test_output.*
 temp_*.zip
+
+# Documentation and reports (auto-generated)
+*_REPORT.md
+*_GUIDE.md
+*_SUMMARY.md
+*_FIX*.md
+COMPARISON_*.md
+generate_comparison_images.py
