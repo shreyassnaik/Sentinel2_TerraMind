@@ -30,6 +30,7 @@ export default function Layout() {
   const navLinks = [
     { to: '/', label: 'Overview' },
     { to: '/explorer', label: 'Change Explorer' },
+    { to: '/comparison', label: 'Comparison' },
     { to: '/alerts', label: 'Alerts' },
     { to: '/analytics', label: 'Analytics' },
     { to: '/reports', label: 'Reports' },
