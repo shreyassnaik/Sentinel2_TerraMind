@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../services/api';
+import Aurora from '../components/Aurora';
 
 const STATUS_LABELS = {
   new: 'New',
@@ -444,7 +445,22 @@ export default function Alerts() {
 
   return (
     <div className="min-h-screen" style={{ background: 'transparent' }}>
-      <div className="max-w-7xl mx-auto px-6 py-8">
+      {/* Aurora Background - Fixed behind header at page top */}
+      <div className="fixed inset-x-0 top-0 h-[600px] pointer-events-none" style={{ zIndex: 0 }}>
+        <Aurora
+          colorStops={['#5227FF', '#7cff67', '#5227FF']}
+          amplitude={1}
+          blend={0.5}
+          height={0.45}
+          speed={1}
+          glow={0.6}
+          layers={1}
+          direction="top"
+          className="absolute inset-0"
+        />
+      </div>
+
+      <div className="max-w-7xl mx-auto px-6 py-8" style={{ position: 'relative', zIndex: 1 }}>
         {/* Header */}
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-gray-900 mb-2">Alerts & Investigations</h1>

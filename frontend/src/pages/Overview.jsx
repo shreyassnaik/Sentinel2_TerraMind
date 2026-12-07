@@ -46,22 +46,23 @@ export default function Overview() {
 
   return (
     <div className="min-h-screen" style={{ background: 'transparent' }}>
-      {/* Hero Section with Aurora */}
-      <section className="relative overflow-hidden">
-        {/* Aurora Background */}
-        <div className="absolute inset-0 h-[500px] pointer-events-none">
-          <Aurora
-            colorStops={['#5227FF', '#7cff67', '#5227FF']}
-            amplitude={1}
-            blend={0.5}
-            height={0.45}
-            speed={1}
-            glow={0.6}
-            layers={1}
-            className="absolute inset-0"
-          />
-        </div>
+      {/* Aurora Background - Fixed behind header at page top */}
+      <div className="fixed inset-x-0 top-0 h-[600px] pointer-events-none" style={{ zIndex: 0 }}>
+        <Aurora
+          colorStops={['#5227FF', '#7cff67', '#5227FF']}
+          amplitude={1}
+          blend={0.5}
+          height={0.45}
+          speed={1}
+          glow={0.6}
+          layers={1}
+          direction="top"
+          className="absolute inset-0"
+        />
+      </div>
 
+      {/* Hero Section */}
+      <section className="relative overflow-hidden" style={{ zIndex: 1 }}>
         {/* Hero Content */}
         <div className="relative z-10 max-w-7xl mx-auto px-6 py-20">
           <div className="text-center">
