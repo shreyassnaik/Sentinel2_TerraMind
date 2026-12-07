@@ -31,6 +31,14 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 
+# Coordinate transformation
+try:
+    from pyproj import Transformer
+    PYPROJ_AVAILABLE = True
+except ImportError:
+    PYPROJ_AVAILABLE = False
+    print("Warning: pyproj not available - coordinate reprojection disabled")
+
 # Alert system imports
 from alert_models import (
     AlertCreateRequest, AlertCreateResponse, AlertListResponse,
@@ -771,6 +779,240 @@ async def get_alert_statistics():
 
 # =============================================================================
 # END ALERT ENDPOINTS
+# =============================================================================
+
+
+# =============================================================================
+# DATA SERVING ENDPOINTS
+# =============================================================================
+
+# Define allowed data directories for security
+OUTPUTS_DIR = Path("outputs")
+ALLOWED_DATA_DIRS = {
+    "geojson": OUTPUTS_DIR / "bellandur_monitoring",
+    "visualizations": OUTPUTS_DIR / "bellandur_monitoring" / "visualizations",
+    "comparison": OUTPUTS_DIR / "comparison"
+}
+
+
+def reproject_geojson_to_wgs84(geojson_data: dict) -> dict:
+    """
+    Reproject GeoJSON from UTM (EPSG:32643) to WGS84 (EPSG:4326).
+    
+    Args:
+        geojson_data: GeoJSON dict potentially in UTM coordinates
+        
+    Returns:
+        GeoJSON dict in WGS84 geographic coordinates
+    """
+    if not PYPROJ_AVAILABLE:
+        # Return original if pyproj not available
+        return geojson_data
+    
+    # Check if reprojection is needed
+    crs_name = geojson_data.get('crs', {}).get('properties', {}).get('name', '')
+    if 'EPSG::32643' not in crs_name and 'EPSG:32643' not in crs_name:
+        # Already in geographic coordinates or no CRS specified
+        return geojson_data
+    
+    # Create transformer from UTM Zone 43N to WGS84
+    transformer = Transformer.from_crs('EPSG:32643', 'EPSG:4326', always_xy=True)
+    
+    def reproject_coords(coords, depth=0):
+        """Recursively reproject coordinate arrays"""
+        if depth == 0:
+            # Single coordinate pair [x, y]
+            if isinstance(coords[0], (int, float)):
+                lon, lat = transformer.transform(coords[0], coords[1])
+                return [lon, lat]
+        # Nested array of coordinates
+        return [reproject_coords(c, depth - 1) for c in coords]
+    
+    # Determine coordinate nesting depth based on geometry type
+    depth_map = {
+        'Point': 0,
+        'LineString': 1,
+        'Polygon': 2,
+        'MultiPoint': 1,
+        'MultiLineString': 2,
+        'MultiPolygon': 3
+    }
+    
+    # Reproject all features
+    reprojected = json.loads(json.dumps(geojson_data))  # Deep copy
+    
+    if 'features' in reprojected:
+        for feature in reprojected['features']:
+            geom_type = feature['geometry']['type']
+            depth = depth_map.get(geom_type, 2)
+            feature['geometry']['coordinates'] = reproject_coords(
+                feature['geometry']['coordinates'],
+                depth
+            )
+    
+    # Update CRS to WGS84
+    reprojected['crs'] = {
+        "type": "name",
+        "properties": {"name": "urn:ogc:def:crs:OGC:1.3:CRS84"}
+    }
+    
+    return reprojected
+
+
+@app.get("/data/geojson/{filename}")
+async def get_geojson(filename: str):
+    """
+    Serve GeoJSON files from the monitoring outputs.
+    Automatically reprojects from UTM (EPSG:32643) to WGS84 (EPSG:4326) for web mapping.
+    
+    **Security:** Only serves files from the allowed geojson directory.
+    """
+    # Validate filename to prevent path traversal
+    if ".." in filename or "/" in filename or "\\" in filename:
+        raise HTTPException(status_code=400, detail="Invalid filename")
+    
+    allowed_dir = ALLOWED_DATA_DIRS["geojson"]
+    file_path = allowed_dir / filename
+    
+    # Security check: ensure resolved path is within allowed directory
+    try:
+        file_path = file_path.resolve()
+        allowed_dir = allowed_dir.resolve()
+        if not str(file_path).startswith(str(allowed_dir)):
+            raise HTTPException(status_code=403, detail="Access denied")
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid file path")
+    
+    if not file_path.exists():
+        raise HTTPException(status_code=404, detail="GeoJSON file not found")
+    
+    if not file_path.suffix.lower() == ".geojson":
+        raise HTTPException(status_code=400, detail="Not a GeoJSON file")
+    
+    # Load and reproject GeoJSON
+    try:
+        with open(file_path, 'r') as f:
+            geojson_data = json.load(f)
+        
+        # Reproject to WGS84 for web mapping
+        reprojected_data = reproject_geojson_to_wgs84(geojson_data)
+        
+        return JSONResponse(
+            content=reprojected_data,
+            media_type="application/geo+json",
+            headers={"Content-Disposition": f"inline; filename={filename}"}
+        )
+    except json.JSONDecodeError:
+        raise HTTPException(status_code=500, detail="Invalid GeoJSON format")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to process GeoJSON: {str(e)}")
+
+
+@app.get("/data/visualizations/{filename}")
+async def get_visualization(filename: str):
+    """
+    Serve visualization PNG files from the monitoring outputs.
+    
+    **Security:** Only serves files from the allowed visualizations directory.
+    """
+    # Validate filename to prevent path traversal
+    if ".." in filename or "/" in filename or "\\" in filename:
+        raise HTTPException(status_code=400, detail="Invalid filename")
+    
+    allowed_dir = ALLOWED_DATA_DIRS["visualizations"]
+    file_path = allowed_dir / filename
+    
+    # Security check: ensure resolved path is within allowed directory
+    try:
+        file_path = file_path.resolve()
+        allowed_dir = allowed_dir.resolve()
+        if not str(file_path).startswith(str(allowed_dir)):
+            raise HTTPException(status_code=403, detail="Access denied")
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid file path")
+    
+    if not file_path.exists():
+        raise HTTPException(status_code=404, detail="Visualization file not found")
+    
+    if not file_path.suffix.lower() == ".png":
+        raise HTTPException(status_code=400, detail="Not a PNG file")
+    
+    return FileResponse(
+        file_path,
+        media_type="image/png",
+        headers={"Content-Disposition": f"inline; filename={filename}"}
+    )
+
+
+@app.get("/data/comparison/{filename}")
+async def get_comparison_data(filename: str):
+    """
+    Serve comparison data files (PNG visualizations, CSV data).
+    
+    **Security:** Only serves files from the allowed comparison directory.
+    """
+    # Validate filename to prevent path traversal
+    if ".." in filename or "/" in filename or "\\" in filename:
+        raise HTTPException(status_code=400, detail="Invalid filename")
+    
+    allowed_dir = ALLOWED_DATA_DIRS["comparison"]
+    file_path = allowed_dir / filename
+    
+    # Security check: ensure resolved path is within allowed directory
+    try:
+        file_path = file_path.resolve()
+        allowed_dir = allowed_dir.resolve()
+        if not str(file_path).startswith(str(allowed_dir)):
+            raise HTTPException(status_code=403, detail="Access denied")
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid file path")
+    
+    if not file_path.exists():
+        raise HTTPException(status_code=404, detail="File not found")
+    
+    # Determine media type based on extension
+    suffix = file_path.suffix.lower()
+    if suffix == ".png":
+        media_type = "image/png"
+    elif suffix == ".csv":
+        media_type = "text/csv"
+    elif suffix == ".txt":
+        media_type = "text/plain"
+    else:
+        raise HTTPException(status_code=400, detail="Unsupported file type")
+    
+    return FileResponse(
+        file_path,
+        media_type=media_type,
+        headers={"Content-Disposition": f"inline; filename={filename}"}
+    )
+
+
+@app.get("/data/monitoring-summary")
+async def get_monitoring_summary():
+    """
+    Get monitoring analysis summary from three_zone_analysis.json.
+    
+    Returns structured monitoring data for the frontend.
+    """
+    try:
+        analysis_file = OUTPUTS_DIR / "bellandur_monitoring" / "three_zone_analysis.json"
+        
+        if not analysis_file.exists():
+            raise HTTPException(status_code=404, detail="Monitoring analysis not found")
+        
+        with open(analysis_file, 'r') as f:
+            data = json.load(f)
+        
+        return data
+    except json.JSONDecodeError:
+        raise HTTPException(status_code=500, detail="Invalid JSON in analysis file")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to load monitoring data: {str(e)}")
+
+
+# =============================================================================
+# END DATA SERVING ENDPOINTS
 # =============================================================================
 
 
