@@ -230,15 +230,6 @@ function TransitionMatrix({ transitionData }) {
           ))}
         </div>
       </div>
-
-      {/* Data Source Note */}
-      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-        <div className="text-xs text-blue-800">
-          <strong>Data Source:</strong> Transition matrix calculated from pixel-level comparison of 2020 and 2026 
-          classifications. Values represent actual land cover changes but may include seasonal effects. 
-          High Water↔Wetland transitions likely reflect seasonal variation rather than permanent change.
-        </div>
-      </div>
     </div>
   );
 }

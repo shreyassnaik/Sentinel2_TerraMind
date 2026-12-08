@@ -247,23 +247,10 @@ function ThreeZoneComposition({ data }) {
                 <div className="text-gray-700">
                   <div><strong>Candidates:</strong> {zone3.changes_to_buildup.polygon_count}</div>
                   <div><strong>Total Change Area:</strong> {zone3.changes_to_buildup.total_area_ha.toFixed(2)} ha</div>
-                  <div className="text-xs text-yellow-700 mt-2 italic">
-                    {zone3.changes_to_buildup.note}
-                  </div>
                 </div>
               </div>
             )}
           </div>
-        </div>
-      </div>
-
-      {/* Data Source Note */}
-      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-        <div className="text-xs text-blue-800">
-          <strong>Zone Definitions:</strong> Zone 1 (Lake Interior - not shown), Zone 2 (Surrounding Land), 
-          Zone 3 (100m Buffer outside lake boundary). Zones are mutually exclusive. 
-          Data represents 2026 (November, wet season) classification. Zone boundaries derived from OSM, 
-          not official cadastral data.
         </div>
       </div>
     </div>

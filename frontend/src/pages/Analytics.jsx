@@ -217,22 +217,6 @@ export default function Analytics() {
           />
         </div>
 
-        {/* Analysis Period Notice */}
-        <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-8">
-          <div className="flex items-start gap-3">
-            <div className="text-yellow-600 text-xl">⚠</div>
-            <div>
-              <div className="font-semibold text-yellow-800 mb-1">Important Analysis Context</div>
-              <div className="text-sm text-yellow-700 space-y-1">
-                <p><strong>Seasonal Mismatch:</strong> April 2020 (dry season) vs November 2026 (wet season) - vegetation and water levels differ</p>
-                <p><strong>Classification Method:</strong> Rule-based spectral indices (NDVI, NDWI, MNDWI, NDBI) - no machine learning or ground truth validation</p>
-                <p><strong>Resolution:</strong> 30m Sentinel-2 imagery - fine details may not be captured</p>
-                <p><strong>Boundary Source:</strong> {metadata.boundary_source || 'OpenStreetMap'} (reference only, not legal cadastral)</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
         {/* Visualizations Grid */}
         <div className="space-y-8">
           {/* Three Zone Composition - INTERACTIVE */}
@@ -268,12 +252,6 @@ export default function Analytics() {
                 description="Distribution and behavior of key spectral indices (NDVI, NDWI, MNDWI) used for classification, showing index ranges for each land cover class."
                 filename="spectral_index_diagnostics.png"
                 imageUrl={api.getVisualizationUrl('spectral_index_diagnostics.png')}
-                limitations={[
-                  'Index thresholds are rule-based, not data-driven',
-                  'No accuracy validation against ground truth',
-                  'Index behavior varies with atmospheric conditions',
-                  'Seasonal variation affects all vegetation indices',
-                ]}
               />
             </div>
           </section>
@@ -334,19 +312,6 @@ export default function Analytics() {
             <p><strong>Coordinate System:</strong> {metadata.crs || 'EPSG:32643'} (UTM Zone 43N)</p>
             <p><strong>Minimum Change Area:</strong> {metadata.min_change_area_ha || 0.01} ha ({metadata.pixel_area_ha || 0.09} ha per pixel)</p>
           </div>
-        </div>
-
-        {/* Limitations Disclosure */}
-        <div className="mt-6 bg-blue-50 border border-blue-200 rounded-lg p-6">
-          <h3 className="font-semibold text-blue-900 mb-3">📋 Analysis Limitations & Disclaimers</h3>
-          <ul className="text-sm text-blue-800 space-y-1">
-            {metadata.limitations?.map((limitation, index) => (
-              <li key={index}>• {limitation}</li>
-            ))}
-            <li>• No ground-truth validation or accuracy assessment conducted</li>
-            <li>• Changes represent algorithm detections, not confirmed illegal activity</li>
-            <li>• All candidates require field verification before action</li>
-          </ul>
         </div>
       </div>
     </div>

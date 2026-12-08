@@ -212,9 +212,6 @@ function BufferCandidateRanking({ candidatesData }) {
               )}
             </div>
           </div>
-          <div className="mt-3 text-xs text-blue-700 italic">
-            Click on a bar to view candidate details. This is an algorithm-detected change requiring field verification.
-          </div>
         </div>
       )}
 
@@ -260,19 +257,6 @@ function BufferCandidateRanking({ candidatesData }) {
               </tr>
             </tfoot>
           </table>
-        </div>
-      </div>
-
-      {/* Important Note */}
-      <div className="bg-yellow-50 border border-yellow-300 rounded-lg p-4">
-        <div className="flex items-start gap-2">
-          <div className="text-yellow-600 text-xl">⚠</div>
-          <div className="text-xs text-yellow-800">
-            <strong>Important:</strong> All candidates are algorithm-detected, not field-verified. 
-            Detection of a transition to "Built-up" does not confirm illegal construction, mining, 
-            or confirmed land-cover conversion. Field verification is required before any enforcement action. 
-            Ranking is by area only and does not assess actual land use legality.
-          </div>
         </div>
       </div>
     </div>

@@ -561,23 +561,6 @@ export default function Reports() {
             </div>
           </div>
         </div>
-
-        {/* Usage Notice */}
-        <div className="mt-6 bg-yellow-50 border border-yellow-200 rounded-lg p-6">
-          <div className="flex items-start gap-3">
-            <AlertTriangle size={24} className="text-yellow-700 flex-shrink-0 mt-0.5" />
-            <div>
-              <h3 className="font-semibold text-yellow-900 mb-3">Data Usage Notice</h3>
-              <div className="text-sm text-yellow-800 space-y-1">
-                <p>• All exported data represents algorithm-generated candidates, not confirmed violations</p>
-                <p>• Field verification is required before any enforcement action</p>
-                <p>• Seasonal mismatch between observations affects classification accuracy</p>
-                <p>• No ground-truth validation has been conducted</p>
-                <p>• OSM boundary data is for reference only, not legal cadastral boundaries</p>
-              </div>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
   );

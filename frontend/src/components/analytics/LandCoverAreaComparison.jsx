@@ -185,15 +185,6 @@ function LandCoverAreaComparison({ data }) {
           ))}
         </div>
       </div>
-
-      {/* Data Source Note */}
-      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-        <div className="text-xs text-blue-800">
-          <strong>Data Source:</strong> Zone 2 (Surrounding Land) classification data from three-zone analysis.
-          Original PNG calculates from entire raster. Values shown are from {OBSERVATION_DATES['2020']} (dry season) 
-          and {OBSERVATION_DATES['2026']} (wet season).
-        </div>
-      </div>
     </div>
   );
 }
