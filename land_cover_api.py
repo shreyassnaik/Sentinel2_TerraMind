@@ -1011,6 +1011,43 @@ async def get_monitoring_summary():
         raise HTTPException(status_code=500, detail=f"Failed to load monitoring data: {str(e)}")
 
 
+@app.get("/data/transition-matrix")
+async def get_transition_matrix():
+    """
+    Get land cover transition matrix from transition_matrix.csv.
+    
+    Returns transition data as JSON for interactive visualization.
+    """
+    try:
+        import csv
+        
+        matrix_file = OUTPUTS_DIR / "bellandur_final_review" / "transition_matrix.csv"
+        
+        if not matrix_file.exists():
+            raise HTTPException(status_code=404, detail="Transition matrix not found")
+        
+        transitions = []
+        with open(matrix_file, 'r') as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                transitions.append({
+                    'from_class_id': int(row['From_Class_ID']),
+                    'from_class': row['From_Class'],
+                    'to_class_id': int(row['To_Class_ID']),
+                    'to_class': row['To_Class'],
+                    'pixels': int(row['Pixels']),
+                    'area_ha': float(row['Area_ha'])
+                })
+        
+        return {
+            'transitions': transitions,
+            'class_count': 6,
+            'note': 'Transition matrix showing pixel-level changes from 2020 to 2026'
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to load transition matrix: {str(e)}")
+
+
 # =============================================================================
 # END DATA SERVING ENDPOINTS
 # =============================================================================

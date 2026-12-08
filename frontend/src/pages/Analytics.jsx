@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { api } from '../services/api';
 import Aurora from '../components/Aurora';
+import LandCoverAreaComparison from '../components/analytics/LandCoverAreaComparison';
+import TransitionMatrix from '../components/analytics/TransitionMatrix';
+import ThreeZoneComposition from '../components/analytics/ThreeZoneComposition';
+import BufferCandidateRanking from '../components/analytics/BufferCandidateRanking';
 
 function VisualizationCard({ title, description, filename, imageUrl, limitations }) {
   const [imageError, setImageError] = useState(false);
@@ -75,6 +79,8 @@ function MetricCard({ label, value, sublabel, trend, color = 'blue' }) {
 
 export default function Analytics() {
   const [monitoringSummary, setMonitoringSummary] = useState(null);
+  const [transitionMatrix, setTransitionMatrix] = useState(null);
+  const [candidatesData, setCandidatesData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -82,11 +88,20 @@ export default function Analytics() {
     async function loadData() {
       try {
         setLoading(true);
-        const summary = await api.getMonitoringSummary();
+        
+        // Load all required data in parallel
+        const [summary, matrix, candidates] = await Promise.all([
+          api.getMonitoringSummary(),
+          api.getTransitionMatrix(),
+          api.getGeoJSON('buffer_change_polygons.geojson')
+        ]);
+        
         setMonitoringSummary(summary);
+        setTransitionMatrix(matrix);
+        setCandidatesData(candidates);
         setError(null);
       } catch (err) {
-        console.error('Failed to load monitoring summary:', err);
+        console.error('Failed to load analytics data:', err);
         setError(err.message);
       } finally {
         setLoading(false);
@@ -220,85 +235,37 @@ export default function Analytics() {
 
         {/* Visualizations Grid */}
         <div className="space-y-8">
-          {/* Three Zone Composition */}
+          {/* Three Zone Composition - INTERACTIVE */}
           <section>
             <h2 className="text-xl font-bold text-gray-900 mb-4">Zone-Based Analysis</h2>
-            <div className="grid grid-cols-1 gap-6">
-              <VisualizationCard
-                title="Three-Zone Composition Analysis"
-                description="Spatial analysis divided into lake interior (Zone 1), surrounding land (Zone 2), and 100m buffer zone (Zone 3) showing land cover distribution and transitions."
-                filename="three_zone_composition.png"
-                imageUrl={api.getVisualizationUrl('three_zone_composition.png')}
-                limitations={[
-                  'Zone boundaries derived from OSM, not official cadastral data',
-                  'Aquatic vegetation detection is provisional',
-                  `30m resolution limits boundary precision`,
-                ]}
-              />
-            </div>
+            <ThreeZoneComposition data={monitoringSummary} />
           </section>
 
-          {/* Land Cover Comparisons */}
+          {/* Land Cover Area Comparison - INTERACTIVE */}
           <section>
             <h2 className="text-xl font-bold text-gray-900 mb-4">Land Cover Area Comparison</h2>
-            <div className="grid grid-cols-1 gap-6">
-              <VisualizationCard
-                title="Land Cover Area Changes (2020 vs 2026)"
-                description="Comparison of land cover class areas between the two observation periods, showing gains and losses in each category."
-                filename="land_cover_area_comparison.png"
-                imageUrl={api.getVisualizationUrl('land_cover_area_comparison.png')}
-                limitations={[
-                  'Seasonal difference affects vegetation-based classes',
-                  'No correction for phenological variation',
-                  'Wetland classification may include seasonal water variation',
-                ]}
-              />
-            </div>
+            <LandCoverAreaComparison data={monitoringSummary} />
           </section>
 
-          {/* Transition Matrix */}
+          {/* Transition Matrix - INTERACTIVE */}
           <section>
             <h2 className="text-xl font-bold text-gray-900 mb-4">Land Cover Transitions</h2>
-            <div className="grid grid-cols-1 gap-6">
-              <VisualizationCard
-                title="Land Cover Transition Matrix"
-                description="Detailed matrix showing pixel-level transitions between land cover classes from 2020 to 2026, revealing change patterns and trajectories."
-                filename="land_cover_transition_matrix.png"
-                imageUrl={api.getVisualizationUrl('land_cover_transition_matrix.png')}
-                limitations={[
-                  'Transitions may include seasonal effects, not just actual land use change',
-                  'Matrix shows pixel counts, not area-corrected transitions',
-                  'High water-to-wetland transitions likely seasonal',
-                ]}
-              />
-            </div>
+            <TransitionMatrix transitionData={transitionMatrix} />
           </section>
 
-          {/* Buffer Zone Candidates */}
+          {/* Buffer Zone Candidates - INTERACTIVE */}
           <section>
             <h2 className="text-xl font-bold text-gray-900 mb-4">Change Detection Results</h2>
-            <div className="grid grid-cols-1 gap-6">
-              <VisualizationCard
-                title="Buffer Zone Candidate Ranking"
-                description="Ranking of detected change candidates in the 100m buffer zone around the lake boundary, sorted by affected area and change severity."
-                filename="buffer_candidate_ranking.png"
-                imageUrl={api.getVisualizationUrl('buffer_candidate_ranking.png')}
-                limitations={[
-                  'All candidates are algorithm-detected, not field-verified',
-                  'Ranking by area only - does not assess actual land use legality',
-                  'Field verification required for all candidates',
-                ]}
-              />
-            </div>
+            <BufferCandidateRanking candidatesData={candidatesData} />
           </section>
 
-          {/* Spectral Diagnostics */}
+          {/* Spectral Diagnostics - STATIC PNG (as approved) */}
           <section>
             <h2 className="text-xl font-bold text-gray-900 mb-4">Spectral Index Diagnostics</h2>
             <div className="grid grid-cols-1 gap-6">
               <VisualizationCard
                 title="Spectral Index Analysis"
-                description="Distribution and behavior of key spectral indices (NDVI, NDWI, MNDWI, NDBI) used for classification, showing index ranges for each land cover class."
+                description="Distribution and behavior of key spectral indices (NDVI, NDWI, MNDWI) used for classification, showing index ranges for each land cover class."
                 filename="spectral_index_diagnostics.png"
                 imageUrl={api.getVisualizationUrl('spectral_index_diagnostics.png')}
                 limitations={[

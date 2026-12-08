@@ -34,6 +34,7 @@ export default function Layout() {
     { to: '/alerts', label: 'Alerts' },
     { to: '/analytics', label: 'Analytics' },
     { to: '/reports', label: 'Reports' },
+    { to: '/lake-3d', label: '3D Lake' },
   ]
 
   return (

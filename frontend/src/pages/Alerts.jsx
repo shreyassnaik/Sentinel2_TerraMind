@@ -1,6 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import { MapContainer, TileLayer, GeoJSON } from 'react-leaflet';
 import { api } from '../services/api';
 import Aurora from '../components/Aurora';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+
+// ─── Constants ────────────────────────────────────────────────────────────────
 
 const STATUS_LABELS = {
   new: 'New',
@@ -11,13 +17,24 @@ const STATUS_LABELS = {
 };
 
 const STATUS_COLORS = {
-  new: 'bg-blue-500/20 text-blue-400 border-blue-500/50',
-  under_review: 'bg-yellow-500/20 text-yellow-400 border-yellow-500/50',
-  confirmed: 'bg-orange-500/20 text-orange-400 border-orange-500/50',
-  dismissed: 'bg-gray-500/20 text-gray-400 border-gray-500/50',
-  resolved: 'bg-green-500/20 text-green-400 border-green-500/50',
+  new: 'bg-blue-100 text-blue-800 border border-blue-200',
+  under_review: 'bg-yellow-100 text-yellow-800 border border-yellow-200',
+  confirmed: 'bg-orange-100 text-orange-800 border border-orange-200',
+  dismissed: 'bg-gray-100 text-gray-600 border border-gray-200',
+  resolved: 'bg-green-100 text-green-800 border border-green-200',
 };
 
+// Class labels and colours matching the classification pipeline
+const CLASS_COLORS = {
+  Water:    { bg: '#0000FF', text: '#ffffff' },
+  Wetland:  { bg: '#00FFFF', text: '#000000' },
+  'Built-up': { bg: '#FF0000', text: '#ffffff' },
+  Forest:   { bg: '#228B22', text: '#ffffff' },
+  Cropland: { bg: '#FFFF00', text: '#000000' },
+  Barren:   { bg: '#D2691E', text: '#ffffff' },
+};
+
+// Valid status transitions (mirrors backend)
 const VALID_TRANSITIONS = {
   new: ['under_review', 'dismissed'],
   under_review: ['confirmed', 'dismissed', 'resolved'],
@@ -26,40 +43,161 @@ const VALID_TRANSITIONS = {
   resolved: [],
 };
 
+// ─── Shared helpers ───────────────────────────────────────────────────────────
+
 function StatusBadge({ status }) {
   return (
-    <span className={`px-3 py-1 rounded-full text-xs font-medium border ${STATUS_COLORS[status]}`}>
-      {STATUS_LABELS[status]}
+    <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${STATUS_COLORS[status] ?? 'bg-gray-100 text-gray-600 border border-gray-200'}`}>
+      {STATUS_LABELS[status] ?? status}
     </span>
   );
 }
 
-function AlertListItem({ alert, onClick, isSelected }) {
+function ClassChip({ label }) {
+  const col = CLASS_COLORS[label];
+  if (!col) return <span className="font-semibold">{label}</span>;
   return (
-    <button
-      onClick={() => onClick(alert)}
-      className={`w-full text-left p-4 border-b border-gray-800 transition-colors ${
-        isSelected
-          ? 'bg-primary/10 border-l-4 border-l-primary'
-          : 'hover:bg-gray-800/50 border-l-4 border-l-transparent'
-      }`}
+    <span
+      className="inline-block px-2 py-0.5 rounded text-xs font-bold"
+      style={{ backgroundColor: col.bg, color: col.text }}
     >
-      <div className="flex justify-between items-start mb-2">
-        <div>
-          <div className="font-medium mb-1">{alert.monitoring_area}</div>
-          <div className="text-sm text-gray-400">{alert.change_type}</div>
-        </div>
-        <StatusBadge status={alert.status} />
-      </div>
-      <div className="flex justify-between items-center text-xs text-gray-500">
-        <span>{alert.area_ha.toFixed(2)} ha</span>
-        <span>{new Date(alert.created_at).toLocaleDateString()}</span>
-      </div>
-    </button>
+      {label}
+    </span>
   );
 }
 
-function AlertDetail({ alert, onRefresh, onClose }) {
+/** Parse a change_type like "Water→Built-up" or "To_Built-up" into { from, to }. */
+function parseChangeType(changeType) {
+  if (!changeType) return { from: null, to: null };
+  if (changeType.includes('→')) {
+    const [from, to] = changeType.split('→').map(s => s.trim());
+    return { from, to };
+  }
+  if (changeType.startsWith('To_')) {
+    return { from: null, to: changeType.replace('To_', '').replace(/-/g, ' ') };
+  }
+  return { from: null, to: changeType };
+}
+
+// ─── UTM Zone 43N (EPSG:32643) → WGS84 reprojection ─────────────────────────
+// Pure-JS inverse Transverse Mercator. Zone 43N: central meridian 75°E, k0=0.9996.
+// Accurate to <1 m for the Bellandur area; no external library needed.
+
+function utmToWgs84(easting, northing) {
+  const k0 = 0.9996;
+  const a  = 6378137.0;
+  const f  = 1 / 298.257223563;
+  const e2 = 2 * f - f * f;
+  const e4 = e2 * e2;
+  const e6 = e4 * e2;
+  const e1 = (1 - Math.sqrt(1 - e2)) / (1 + Math.sqrt(1 - e2));
+
+  const lon0 = 75 * Math.PI / 180; // central meridian for zone 43
+  const x = easting - 500000;
+  const y = northing; // northern hemisphere — no false northing subtraction
+
+  const M = y / k0;
+  const mu = M / (a * (1 - e2/4 - 3*e4/64 - 5*e6/256));
+
+  const phi1 = mu
+    + (3*e1/2 - 27*e1*e1*e1/32) * Math.sin(2*mu)
+    + (21*e1*e1/16 - 55*e1*e1*e1*e1/32) * Math.sin(4*mu)
+    + (151*e1*e1*e1/96) * Math.sin(6*mu)
+    + (1097*e1*e1*e1*e1/512) * Math.sin(8*mu);
+
+  const N1  = a / Math.sqrt(1 - e2 * Math.sin(phi1)**2);
+  const T1  = Math.tan(phi1)**2;
+  const C1  = e2 / (1 - e2) * Math.cos(phi1)**2;
+  const R1  = a * (1 - e2) / Math.pow(1 - e2 * Math.sin(phi1)**2, 1.5);
+  const D   = x / (N1 * k0);
+
+  const lat = phi1
+    - (N1 * Math.tan(phi1) / R1) * (
+        D*D/2
+      - (5 + 3*T1 + 10*C1 - 4*C1*C1 - 9*e2/(1-e2)) * D*D*D*D/24
+      + (61 + 90*T1 + 298*C1 + 45*T1*T1 - 252*e2/(1-e2) - 3*C1*C1) * D*D*D*D*D*D/720
+    );
+
+  const lon = lon0 + (
+      D
+    - (1 + 2*T1 + C1) * D*D*D/6
+    + (5 - 2*C1 + 28*T1 - 3*C1*C1 + 8*e2/(1-e2) + 24*T1*T1) * D*D*D*D*D/120
+  ) / Math.cos(phi1);
+
+  return [lon * 180 / Math.PI, lat * 180 / Math.PI]; // [lng, lat]
+}
+
+/** Reproject a GeoJSON geometry's coordinates from UTM 43N to WGS84 in-place (returns new object). */
+function reprojectGeometry(geom) {
+  function reprojectRing(ring) {
+    return ring.map(([x, y]) => utmToWgs84(x, y));
+  }
+  if (geom.type === 'Polygon') {
+    return { ...geom, coordinates: geom.coordinates.map(reprojectRing) };
+  }
+  if (geom.type === 'MultiPolygon') {
+    return { ...geom, coordinates: geom.coordinates.map(poly => poly.map(reprojectRing)) };
+  }
+  if (geom.type === 'Point') {
+    return { ...geom, coordinates: utmToWgs84(geom.coordinates[0], geom.coordinates[1]) };
+  }
+  return geom; // unsupported type — return as-is
+}
+
+// ─── Alert detail map panel ───────────────────────────────────────────────────
+
+function AlertMap({ alert }) {
+  if (!alert.geometry) {
+    return (
+      <div className="bg-gray-50 border border-gray-200 rounded-lg flex items-center justify-center h-48 text-sm text-gray-500">
+        No geometry available
+      </div>
+    );
+  }
+
+  let geoJsonData = null;
+  try {
+    const geom = typeof alert.geometry === 'string' ? JSON.parse(alert.geometry) : alert.geometry;
+
+    // Detect UTM: easting values for Bellandur are ~700,000–900,000 (well outside ±180)
+    const firstCoord = geom?.coordinates?.[0]?.[0];
+    const firstX = Array.isArray(firstCoord) ? firstCoord[0] : firstCoord;
+    const isUtm = firstX != null && Math.abs(firstX) > 180;
+
+    const wgs84Geom = isUtm ? reprojectGeometry(geom) : geom;
+    geoJsonData = { type: 'Feature', geometry: wgs84Geom, properties: {} };
+  } catch (err) {
+    return (
+      <div className="bg-gray-50 border border-gray-200 rounded-lg flex items-center justify-center h-48 text-sm text-gray-500">
+        Could not parse geometry
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-lg overflow-hidden border border-gray-200" style={{ height: 240 }}>
+      <MapContainer
+        bounds={L.geoJSON(geoJsonData).getBounds().pad(0.3)}
+        style={{ height: '100%', width: '100%' }}
+        scrollWheelZoom={false}
+        zoomControl={true}
+      >
+        <TileLayer
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          attribution='© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        />
+        <GeoJSON
+          data={geoJsonData}
+          style={{ color: '#ef4444', weight: 2, fillColor: '#ef4444', fillOpacity: 0.25 }}
+        />
+      </MapContainer>
+    </div>
+  );
+}
+
+// ─── Full alert detail panel ──────────────────────────────────────────────────
+
+function AlertDetailPanel({ alert, onRefresh, onClose }) {
   const [updating, setUpdating] = useState(false);
   const [addingNote, setAddingNote] = useState(false);
   const [newNote, setNewNote] = useState('');
@@ -67,46 +205,44 @@ function AlertDetail({ alert, onRefresh, onClose }) {
   const [statusNotes, setStatusNotes] = useState('');
   const [history, setHistory] = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
-  const [error, setError] = useState(null);
+  const [actionError, setActionError] = useState(null);
+  const [actionSuccess, setActionSuccess] = useState(null);
 
-  useEffect(() => {
-    loadHistory();
-  }, [alert.alert_id]);
-
-  async function loadHistory() {
+  const loadHistory = useCallback(async () => {
     setLoadingHistory(true);
     try {
       const response = await api.getAlertHistory(alert.alert_id);
-      setHistory(response.history || []);
-      setError(null);
+      // Backend returns: { alert_id, history: [{history_id, alert_id, old_status, new_status, changed_at, changed_by, notes}] }
+      setHistory(response.history ?? []);
     } catch (err) {
       console.error('Failed to load history:', err);
-      setError('Failed to load history');
     } finally {
       setLoadingHistory(false);
     }
-  }
+  }, [alert.alert_id]);
+
+  useEffect(() => {
+    loadHistory();
+  }, [loadHistory]);
 
   async function handleStatusUpdate() {
     if (!newStatus) return;
-
     setUpdating(true);
-    setError(null);
-    
+    setActionError(null);
+    setActionSuccess(null);
     try {
       await api.updateAlertStatus(alert.alert_id, {
         new_status: newStatus,
         notes: statusNotes || undefined,
         changed_by: 'web_user',
       });
-
       setNewStatus('');
       setStatusNotes('');
+      setActionSuccess('Status updated successfully.');
       await onRefresh();
       await loadHistory();
     } catch (err) {
-      console.error('Failed to update status:', err);
-      setError(err.message || 'Failed to update status');
+      setActionError(err.message || 'Failed to update status.');
     } finally {
       setUpdating(false);
     }
@@ -114,408 +250,473 @@ function AlertDetail({ alert, onRefresh, onClose }) {
 
   async function handleAddNote() {
     if (!newNote.trim()) return;
-
     setAddingNote(true);
-    setError(null);
-
+    setActionError(null);
+    setActionSuccess(null);
     try {
-      await api.addAlertNote(alert.alert_id, {
-        note: newNote,
-        author: 'web_user',
-      });
-
+      await api.addAlertNote(alert.alert_id, { note: newNote, author: 'web_user' });
       setNewNote('');
+      setActionSuccess('Note added.');
       await onRefresh();
       await loadHistory();
     } catch (err) {
-      console.error('Failed to add note:', err);
-      setError(err.message || 'Failed to add note');
+      setActionError(err.message || 'Failed to add note.');
     } finally {
       setAddingNote(false);
     }
   }
 
-  const allowedTransitions = VALID_TRANSITIONS[alert.status] || [];
+  const allowedTransitions = VALID_TRANSITIONS[alert.status] ?? [];
+  const { from: classFrom, to: classTo } = parseChangeType(alert.change_type);
 
   return (
-    <div className="flex flex-col h-full">
-      {/* Header */}
-      <div className="p-6 border-b border-gray-800">
-        <div className="flex justify-between items-start mb-4">
-          <div>
-            <h2 className="text-2xl font-bold mb-2">{alert.monitoring_area}</h2>
-            <p className="text-gray-400">Alert #{alert.alert_id.slice(0, 8)}</p>
+    <div className="flex flex-col h-full text-gray-900">
+      {/* ── Header ── */}
+      <div className="px-6 py-5 border-b border-gray-200 bg-white sticky top-0 z-10">
+        <div className="flex justify-between items-start gap-4">
+          <div className="min-w-0">
+            <h2 className="text-xl font-bold leading-tight truncate">{alert.monitoring_area}</h2>
+            <p className="text-xs text-gray-400 mt-0.5 font-mono">ID: {alert.alert_id}</p>
           </div>
-          <button
-            onClick={onClose}
-            className="text-gray-400 hover:text-white transition-colors"
-          >
-            ✕
-          </button>
+          {onClose && (
+            <button
+              onClick={onClose}
+              className="text-gray-400 hover:text-gray-700 transition-colors flex-shrink-0 text-lg"
+              aria-label="Close detail"
+            >
+              ✕
+            </button>
+          )}
         </div>
-        <StatusBadge status={alert.status} />
+        <div className="mt-3 flex items-center gap-3 flex-wrap">
+          <StatusBadge status={alert.status} />
+          <span className="text-xs text-gray-500">{alert.area_ha?.toFixed(2) ?? '—'} ha affected</span>
+        </div>
       </div>
 
-      {/* Content */}
-      <div className="flex-1 overflow-y-auto p-6 space-y-6">
-        {error && (
-          <div className="bg-red-900/20 border border-red-700 rounded-lg p-3 text-sm text-red-400">
-            {error}
+      {/* ── Scrollable body ── */}
+      <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-gray-50">
+
+        {/* Feedback banners */}
+        {actionError && (
+          <div className="bg-red-50 border border-red-300 rounded-lg px-4 py-3 text-sm text-red-700 flex justify-between">
+            <span>{actionError}</span>
+            <button onClick={() => setActionError(null)} className="ml-4 font-bold">×</button>
+          </div>
+        )}
+        {actionSuccess && (
+          <div className="bg-green-50 border border-green-300 rounded-lg px-4 py-3 text-sm text-green-700 flex justify-between">
+            <span>{actionSuccess}</span>
+            <button onClick={() => setActionSuccess(null)} className="ml-4 font-bold">×</button>
           </div>
         )}
 
-        {/* Overview */}
+        {/* ── A. Summary ── */}
+        <section className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+          <div className="px-4 py-3 border-b border-gray-100 font-semibold text-sm text-gray-700">
+            Alert Summary
+          </div>
+          <dl className="divide-y divide-gray-100 text-sm">
+            <Row label="Change type" value={alert.change_type} />
+            <Row label="Area" value={alert.area_ha != null ? `${alert.area_ha.toFixed(2)} ha (${alert.area_m2 != null ? Math.round(alert.area_m2).toLocaleString() : '—'} m²)` : '—'} />
+            <Row label="Comparison period" value={
+              alert.source_date_1 && alert.source_date_2
+                ? `${alert.source_date_1} → ${alert.source_date_2}`
+                : '—'
+            } />
+            <Row label="Record created" value={alert.created_at ? new Date(alert.created_at).toLocaleString() : '—'} />
+            {alert.boundary_source && <Row label="Boundary source" value={`${alert.boundary_source}${alert.boundary_id ? ` (${alert.boundary_id})` : ''}`} />}
+            {alert.candidate_key && <Row label="Candidate key" value={<span className="font-mono text-xs">{alert.candidate_key}</span>} />}
+          </dl>
+        </section>
+
+        {/* ── B. Spatial evidence ── */}
         <section>
-          <h3 className="font-semibold mb-3">Overview</h3>
-          <div className="bg-gray-800/50 rounded-lg p-4 space-y-2 text-sm">
-            <div className="flex justify-between">
-              <span className="text-gray-400">Change Type:</span>
-              <span className="font-medium">{alert.change_type}</span>
+          <h3 className="font-semibold text-sm text-gray-700 mb-2">Spatial Evidence</h3>
+          <AlertMap alert={alert} />
+        </section>
+
+        {/* ── C. Change explanation ── */}
+        <section className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+          <div className="px-4 py-3 border-b border-gray-100 font-semibold text-sm text-gray-700">
+            Classification-Derived Change
+          </div>
+          <div className="p-4 space-y-3">
+            <div className="flex items-center gap-3 text-sm">
+              {classFrom
+                ? <><ClassChip label={classFrom} /><span className="text-gray-400">→</span><ClassChip label={classTo ?? alert.change_type} /></>
+                : <><span className="text-gray-500">Previous class unknown</span><span className="text-gray-400">→</span><ClassChip label={classTo ?? alert.change_type} /></>
+              }
             </div>
-            <div className="flex justify-between">
-              <span className="text-gray-400">Affected Area:</span>
-              <span className="font-medium">{alert.area_ha.toFixed(2)} ha ({alert.area_m2.toFixed(0)} m²)</span>
+            <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded p-3 space-y-1">
+              <p className="font-semibold">⚠ Candidate — not confirmed change</p>
+              <p>
+                This record is derived from a rule-based spectral comparison between the{' '}
+                <strong>April 2020 (pre-monsoon)</strong> and{' '}
+                <strong>November 2026 (post-monsoon)</strong> observations.
+                Seasonal differences in vegetation, water levels, and atmospheric conditions
+                can produce apparent spectral changes that do not represent real land-cover change.
+                Field verification is required before treating this as confirmed.
+              </p>
             </div>
-            <div className="flex justify-between">
-              <span className="text-gray-400">Detected:</span>
-              <span className="font-medium">{new Date(alert.detected_at).toLocaleString()}</span>
-            </div>
-            {alert.boundary_source && (
-              <div className="flex justify-between">
-                <span className="text-gray-400">Boundary Source:</span>
-                <span className="font-medium">{alert.boundary_source}</span>
-              </div>
+            {alert.crs && (
+              <p className="text-xs text-gray-400">Geometry CRS: {alert.crs}</p>
             )}
           </div>
         </section>
 
-        {/* Observation Dates */}
-        <section>
-          <h3 className="font-semibold mb-3">Observation Period</h3>
-          <div className="bg-gray-800/50 rounded-lg p-4 space-y-2 text-sm">
-            <div className="flex justify-between">
-              <span className="text-gray-400">First Observation:</span>
-              <span className="font-medium">{alert.source_date_1}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-gray-400">Second Observation:</span>
-              <span className="font-medium">{alert.source_date_2}</span>
-            </div>
-            <div className="bg-yellow-900/20 border border-yellow-700/50 rounded p-2 text-xs text-yellow-200 mt-2">
-              Note: Seasonal difference between observations may affect classification results.
-            </div>
-          </div>
-        </section>
+        {/* ── D. Investigation workflow ── */}
 
-        {/* Location */}
-        {(alert.centroid_x && alert.centroid_y) && (
-          <section>
-            <h3 className="font-semibold mb-3">Location</h3>
-            <div className="bg-gray-800/50 rounded-lg p-4 text-sm">
-              <div className="flex justify-between mb-1">
-                <span className="text-gray-400">Centroid:</span>
-                <span className="font-mono text-xs">
-                  {alert.centroid_x.toFixed(2)}, {alert.centroid_y.toFixed(2)}
-                </span>
-              </div>
-              <div className="text-xs text-gray-500">CRS: {alert.crs}</div>
-            </div>
-          </section>
-        )}
-
-        {/* Current Notes */}
-        {alert.notes && (
-          <section>
-            <h3 className="font-semibold mb-3">Current Notes</h3>
-            <div className="bg-gray-800/50 rounded-lg p-4 text-sm whitespace-pre-wrap">
-              {alert.notes}
-            </div>
-          </section>
-        )}
-
-        {/* Status Update */}
+        {/* Status update */}
         {allowedTransitions.length > 0 && (
-          <section>
-            <h3 className="font-semibold mb-3">Update Status</h3>
-            <div className="bg-gray-800/50 rounded-lg p-4 space-y-3">
-              <div>
-                <label className="block text-sm text-gray-400 mb-2">New Status</label>
-                <select
-                  value={newStatus}
-                  onChange={(e) => setNewStatus(e.target.value)}
-                  className="w-full bg-dark-surface border border-gray-700 rounded px-3 py-2 text-sm focus:outline-none focus:border-primary"
-                  disabled={updating}
-                >
-                  <option value="">Select new status...</option>
-                  {allowedTransitions.map(status => (
-                    <option key={status} value={status}>
-                      {STATUS_LABELS[status]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm text-gray-400 mb-2">Status Change Notes (Optional)</label>
-                <textarea
-                  value={statusNotes}
-                  onChange={(e) => setStatusNotes(e.target.value)}
-                  placeholder="Explain the reason for this status change..."
-                  className="w-full bg-dark-surface border border-gray-700 rounded px-3 py-2 text-sm focus:outline-none focus:border-primary resize-none"
-                  rows={3}
-                  disabled={updating}
-                />
-              </div>
+          <section className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+            <div className="px-4 py-3 border-b border-gray-100 font-semibold text-sm text-gray-700">
+              Update Review Status
+            </div>
+            <div className="p-4 space-y-3">
+              <select
+                value={newStatus}
+                onChange={e => setNewStatus(e.target.value)}
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary bg-white"
+                disabled={updating}
+              >
+                <option value="">Select new status…</option>
+                {allowedTransitions.map(s => (
+                  <option key={s} value={s}>{STATUS_LABELS[s]}</option>
+                ))}
+              </select>
+              <textarea
+                value={statusNotes}
+                onChange={e => setStatusNotes(e.target.value)}
+                placeholder="Reason for this status change (optional)…"
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary resize-none"
+                rows={2}
+                disabled={updating}
+              />
               <button
                 onClick={handleStatusUpdate}
                 disabled={!newStatus || updating}
-                className="w-full bg-primary hover:bg-primary/90 disabled:bg-gray-700 disabled:cursor-not-allowed text-white py-2 px-4 rounded transition-colors text-sm font-medium"
+                className="w-full bg-primary hover:bg-primary/90 disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed text-white py-2 px-4 rounded-lg transition-colors text-sm font-medium"
               >
-                {updating ? 'Updating...' : 'Update Status'}
+                {updating ? 'Updating…' : 'Update Status'}
               </button>
             </div>
           </section>
         )}
 
-        {/* Add Note */}
-        <section>
-          <h3 className="font-semibold mb-3">Add Investigation Note</h3>
-          <div className="bg-gray-800/50 rounded-lg p-4 space-y-3">
+        {/* Current notes */}
+        {alert.notes && (
+          <section className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+            <div className="px-4 py-3 border-b border-gray-100 font-semibold text-sm text-gray-700">
+              Investigation Notes
+            </div>
+            <pre className="p-4 text-sm whitespace-pre-wrap font-sans text-gray-700">{alert.notes}</pre>
+          </section>
+        )}
+
+        {/* Add note */}
+        <section className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+          <div className="px-4 py-3 border-b border-gray-100 font-semibold text-sm text-gray-700">
+            Add Investigation Note
+          </div>
+          <div className="p-4 space-y-3">
             <textarea
               value={newNote}
-              onChange={(e) => setNewNote(e.target.value)}
-              placeholder="Add observations, field visit notes, or other relevant information..."
-              className="w-full bg-dark-surface border border-gray-700 rounded px-3 py-2 text-sm focus:outline-none focus:border-primary resize-none"
-              rows={4}
+              onChange={e => setNewNote(e.target.value)}
+              placeholder="Field visit observations, evidence, or other notes…"
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-primary resize-none"
+              rows={3}
               disabled={addingNote}
             />
             <button
               onClick={handleAddNote}
               disabled={!newNote.trim() || addingNote}
-              className="w-full bg-gray-700 hover:bg-gray-600 disabled:bg-gray-800 disabled:cursor-not-allowed text-white py-2 px-4 rounded transition-colors text-sm font-medium"
+              className="w-full bg-gray-700 hover:bg-gray-600 disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed text-white py-2 px-4 rounded-lg transition-colors text-sm font-medium"
             >
-              {addingNote ? 'Adding...' : 'Add Note'}
+              {addingNote ? 'Adding…' : 'Add Note'}
             </button>
           </div>
         </section>
 
-        {/* History */}
-        <section>
-          <h3 className="font-semibold mb-3">History</h3>
-          {loadingHistory ? (
-            <div className="text-center py-4 text-gray-400 text-sm">Loading history...</div>
-          ) : history.length === 0 ? (
-            <div className="text-center py-4 text-gray-500 text-sm">No history records</div>
-          ) : (
-            <div className="space-y-3">
-              {history.map((entry, index) => (
-                <div key={index} className="bg-gray-800/50 rounded-lg p-4">
-                  <div className="flex justify-between items-start mb-2">
-                    <div className="font-medium text-sm">{entry.event_type}</div>
-                    <div className="text-xs text-gray-500">
-                      {new Date(entry.timestamp).toLocaleString()}
-                    </div>
-                  </div>
-                  {entry.old_value && (
-                    <div className="text-xs text-gray-400 mb-1">
-                      From: <span className="font-medium">{entry.old_value}</span>
-                    </div>
-                  )}
-                  {entry.new_value && (
-                    <div className="text-xs text-gray-400 mb-1">
-                      To: <span className="font-medium">{entry.new_value}</span>
-                    </div>
-                  )}
-                  {entry.notes && (
-                    <div className="text-sm mt-2 text-gray-300">{entry.notes}</div>
-                  )}
-                  {entry.changed_by && (
-                    <div className="text-xs text-gray-500 mt-2">By: {entry.changed_by}</div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
+        {/* History timeline */}
+        <section className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+          <div className="px-4 py-3 border-b border-gray-100 font-semibold text-sm text-gray-700">
+            Activity History
+          </div>
+          <div className="p-4">
+            {loadingHistory ? (
+              <p className="text-sm text-gray-400 text-center py-2">Loading…</p>
+            ) : history.length === 0 ? (
+              <p className="text-sm text-gray-400 text-center py-2">No history records</p>
+            ) : (
+              <ol className="relative border-l border-gray-200 space-y-4 ml-2">
+                {history.map((entry, i) => {
+                  // Backend fields: history_id, alert_id, old_status, new_status, changed_at, changed_by, notes
+                  const label = entry.old_status
+                    ? `${STATUS_LABELS[entry.old_status] ?? entry.old_status} → ${STATUS_LABELS[entry.new_status] ?? entry.new_status}`
+                    : `Created · ${STATUS_LABELS[entry.new_status] ?? entry.new_status}`;
+                  return (
+                    <li key={entry.history_id ?? i} className="ml-4">
+                      <div className="absolute -left-1.5 mt-1 h-3 w-3 rounded-full border border-white bg-gray-300" />
+                      <div className="text-xs text-gray-400 mb-0.5">
+                        {entry.changed_at ? new Date(entry.changed_at).toLocaleString() : '—'}
+                        {entry.changed_by ? ` · ${entry.changed_by}` : ''}
+                      </div>
+                      <p className="text-sm font-medium text-gray-800">{label}</p>
+                      {entry.notes && (
+                        <p className="text-sm text-gray-600 mt-0.5">{entry.notes}</p>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+          </div>
         </section>
+
       </div>
     </div>
   );
 }
 
-export default function Alerts() {
-  const [alerts, setAlerts] = useState([]);
-  const [statistics, setStatistics] = useState(null);
-  const [selectedAlert, setSelectedAlert] = useState(null);
+function Row({ label, value }) {
+  return (
+    <div className="flex justify-between items-start gap-4 px-4 py-2.5 text-sm">
+      <span className="text-gray-500 flex-shrink-0">{label}</span>
+      <span className="text-gray-900 text-right">{value ?? '—'}</span>
+    </div>
+  );
+}
+
+// ─── Alert list item ──────────────────────────────────────────────────────────
+
+function AlertListItem({ alert, isSelected, onSelect }) {
+  return (
+    <button
+      onClick={() => onSelect(alert.alert_id)}
+      className={`w-full text-left px-4 py-3 border-b border-gray-100 transition-colors ${
+        isSelected
+          ? 'bg-primary/5 border-l-4 border-l-primary'
+          : 'hover:bg-gray-50 border-l-4 border-l-transparent'
+      }`}
+    >
+      <div className="flex justify-between items-start gap-2 mb-1.5">
+        <span className="font-medium text-sm text-gray-900 leading-tight">{alert.monitoring_area}</span>
+        <StatusBadge status={alert.status} />
+      </div>
+      <div className="text-xs text-gray-500 mb-1">{alert.change_type}</div>
+      <div className="flex justify-between text-xs text-gray-400">
+        <span>{alert.area_ha?.toFixed(2) ?? '—'} ha</span>
+        <span>{alert.created_at ? new Date(alert.created_at).toLocaleDateString() : '—'}</span>
+      </div>
+    </button>
+  );
+}
+
+// ─── Standalone detail page (direct URL /alerts/:id) ─────────────────────────
+
+export function AlertDetailPage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [alert, setAlert] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [filterStatus, setFilterStatus] = useState('');
-  const [searchTerm, setSearchTerm] = useState('');
 
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  async function loadData() {
+  const fetchAlert = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     try {
-      setLoading(true);
-      
-      const params = {};
-      if (filterStatus) params.status = filterStatus;
-
-      const [alertsResponse, statsResponse] = await Promise.all([
-        api.listAlerts(params),
-        api.getAlertStatistics(),
-      ]);
-
-      setAlerts(alertsResponse.alerts || []);
-      setStatistics(statsResponse);
-      setError(null);
+      const data = await api.getAlert(id);
+      setAlert(data);
     } catch (err) {
-      console.error('Failed to load alerts:', err);
-      setError(err.message);
+      setError(err.message || 'Alert not found');
     } finally {
       setLoading(false);
     }
-  }
+  }, [id]);
 
-  async function refreshCurrentAlert() {
-    if (!selectedAlert) return;
-    
-    try {
-      const updated = await api.getAlert(selectedAlert.alert_id);
-      setSelectedAlert(updated);
-      
-      // Also refresh the list
-      await loadData();
-    } catch (err) {
-      console.error('Failed to refresh alert:', err);
-    }
-  }
-
-  // Test record IDs to filter out (identified in Phase 1 audit)
-  const TEST_RECORD_IDS = [
-    'ccd8e80a-5e40-4b4d-8b84-0e28db9c1ee5', // "Fake Lake"
-    'daf13547-78a4-4fc1-8d38-b5639c4fbc27', // "Test"
-  ];
-
-  // Filter to exclude test records based on ID
-  const isTestRecord = (alert) => TEST_RECORD_IDS.includes(alert.alert_id);
-
-  const filteredAlerts = alerts
-    .filter(alert => !isTestRecord(alert)) // Exclude test records
-    .filter(alert => {
-      if (searchTerm) {
-        const term = searchTerm.toLowerCase();
-        return (
-          alert.monitoring_area.toLowerCase().includes(term) ||
-          alert.change_type.toLowerCase().includes(term) ||
-          alert.alert_id.toLowerCase().includes(term)
-        );
-      }
-      return true;
-    });
-
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center" style={{ background: 'transparent' }}>
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading alerts...</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="min-h-screen flex items-center justify-center" style={{ background: 'transparent' }}>
-        <div className="text-center max-w-md">
-          <div className="text-red-500 text-5xl mb-4">⚠</div>
-          <h2 className="text-2xl font-bold mb-2">Failed to Load Alerts</h2>
-          <p className="text-gray-600 mb-4">{error}</p>
-          <button
-            onClick={loadData}
-            className="bg-primary hover:bg-primary/90 text-white py-2 px-6 rounded-lg transition-colors"
-          >
-            Try Again
-          </button>
-        </div>
-      </div>
-    );
-  }
+  useEffect(() => { fetchAlert(); }, [fetchAlert]);
 
   return (
     <div className="min-h-screen" style={{ background: 'transparent' }}>
-      {/* Aurora Background - Fixed behind header at page top */}
       <div className="fixed inset-x-0 top-0 h-[600px] pointer-events-none" style={{ zIndex: 0 }}>
-        <Aurora
-          colorStops={['#5227FF', '#7cff67', '#5227FF']}
-          amplitude={1}
-          blend={0.5}
-          height={0.45}
-          speed={1}
-          glow={0.6}
-          layers={1}
-          direction="top"
-          className="absolute inset-0"
-        />
+        <Aurora colorStops={['#5227FF', '#7cff67', '#5227FF']} amplitude={1} blend={0.5} height={0.45} speed={1} glow={0.6} layers={1} direction="top" className="absolute inset-0" />
       </div>
 
-      <div className="max-w-7xl mx-auto px-6 py-8" style={{ position: 'relative', zIndex: 1 }}>
-        {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">Alerts & Investigations</h1>
-          <p className="text-gray-600">Manage and investigate detected land cover changes</p>
-        </div>
+      <div className="max-w-3xl mx-auto px-6 py-8" style={{ position: 'relative', zIndex: 1 }}>
+        {/* Back link */}
+        <Link to="/alerts" className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-900 mb-6 transition-colors">
+          ← Back to Alerts
+        </Link>
 
-        {/* Statistics Dashboard */}
-        {statistics && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
-            <div className="bg-white border border-gray-200 rounded-lg p-4">
-              <div className="text-2xl font-bold text-gray-900">{statistics.total_alerts || 0}</div>
-              <div className="text-sm text-gray-600">Total Alerts</div>
-            </div>
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-              <div className="text-2xl font-bold text-blue-700">{statistics.by_status?.new || 0}</div>
-              <div className="text-sm text-blue-600">New</div>
-            </div>
-            <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
-              <div className="text-2xl font-bold text-yellow-700">{statistics.by_status?.under_review || 0}</div>
-              <div className="text-sm text-yellow-600">Under Review</div>
-            </div>
-            <div className="bg-orange-50 border border-orange-200 rounded-lg p-4">
-              <div className="text-2xl font-bold text-orange-700">{statistics.by_status?.confirmed || 0}</div>
-              <div className="text-sm text-orange-600">Confirmed</div>
-            </div>
-            <div className="bg-green-50 border border-green-200 rounded-lg p-4">
-              <div className="text-2xl font-bold text-green-700">{statistics.by_status?.resolved || 0}</div>
-              <div className="text-sm text-green-600">Resolved</div>
+        {loading && (
+          <div className="bg-white border border-gray-200 rounded-xl p-16 text-center">
+            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-primary mx-auto mb-4" />
+            <p className="text-gray-500 text-sm">Loading alert…</p>
+          </div>
+        )}
+
+        {error && (
+          <div className="bg-white border border-red-200 rounded-xl p-10 text-center">
+            <div className="text-4xl mb-3">⚠️</div>
+            <h2 className="text-lg font-bold text-gray-900 mb-2">Could not load alert</h2>
+            <p className="text-gray-600 text-sm mb-6">{error}</p>
+            <div className="flex justify-center gap-3">
+              <button onClick={fetchAlert} className="bg-primary text-white px-5 py-2 rounded-lg text-sm hover:bg-primary/90 transition-colors">
+                Retry
+              </button>
+              <button onClick={() => navigate('/alerts')} className="bg-gray-100 text-gray-700 px-5 py-2 rounded-lg text-sm hover:bg-gray-200 transition-colors">
+                Back to list
+              </button>
             </div>
           </div>
         )}
 
-        {/* Main Content */}
+        {alert && !loading && (
+          <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
+            <AlertDetailPanel alert={alert} onRefresh={fetchAlert} onClose={null} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── Main Alerts list page ────────────────────────────────────────────────────
+
+export default function Alerts() {
+  const navigate = useNavigate();
+  const [alerts, setAlerts] = useState([]);
+  const [statistics, setStatistics] = useState(null);
+  const [selectedAlertId, setSelectedAlertId] = useState(null);
+  const [selectedAlert, setSelectedAlert] = useState(null);    // full detail object
+  const [loadingList, setLoadingList] = useState(true);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [listError, setListError] = useState(null);
+  const [detailError, setDetailError] = useState(null);
+  const [filterStatus, setFilterStatus] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
+
+  // Load list + stats whenever filter changes
+  const loadList = useCallback(async () => {
+    setLoadingList(true);
+    setListError(null);
+    try {
+      const params = {};
+      if (filterStatus) params.status = filterStatus;
+      const [alertsRes, statsRes] = await Promise.all([
+        api.listAlerts(params),
+        api.getAlertStatistics(),
+      ]);
+      setAlerts(alertsRes.alerts ?? []);
+      setStatistics(statsRes);
+    } catch (err) {
+      setListError(err.message || 'Failed to load alerts');
+    } finally {
+      setLoadingList(false);
+    }
+  }, [filterStatus]);
+
+  useEffect(() => { loadList(); }, [loadList]);
+
+  // Load full alert detail when selection changes
+  useEffect(() => {
+    if (!selectedAlertId) {
+      setSelectedAlert(null);
+      return;
+    }
+    let cancelled = false;
+    setLoadingDetail(true);
+    setDetailError(null);
+    api.getAlert(selectedAlertId)
+      .then(data => { if (!cancelled) { setSelectedAlert(data); setLoadingDetail(false); } })
+      .catch(err => { if (!cancelled) { setDetailError(err.message || 'Failed to load alert'); setLoadingDetail(false); } });
+    return () => { cancelled = true; };
+  }, [selectedAlertId]);
+
+  // Refresh current detail + relist
+  const refreshCurrent = useCallback(async () => {
+    await loadList();
+    if (selectedAlertId) {
+      try {
+        const data = await api.getAlert(selectedAlertId);
+        setSelectedAlert(data);
+      } catch (_) {}
+    }
+  }, [loadList, selectedAlertId]);
+
+  const filteredAlerts = alerts.filter(a => {
+    if (!searchTerm) return true;
+    const t = searchTerm.toLowerCase();
+    return (
+      a.monitoring_area?.toLowerCase().includes(t) ||
+      a.change_type?.toLowerCase().includes(t) ||
+      a.alert_id?.toLowerCase().includes(t)
+    );
+  });
+
+  return (
+    <div className="min-h-screen" style={{ background: 'transparent' }}>
+      {/* Aurora */}
+      <div className="fixed inset-x-0 top-0 h-[600px] pointer-events-none" style={{ zIndex: 0 }}>
+        <Aurora colorStops={['#5227FF', '#7cff67', '#5227FF']} amplitude={1} blend={0.5} height={0.45} speed={1} glow={0.6} layers={1} direction="top" className="absolute inset-0" />
+      </div>
+
+      <div className="max-w-7xl mx-auto px-6 py-8" style={{ position: 'relative', zIndex: 1 }}>
+
+        {/* Header */}
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold text-gray-900 mb-2">Alerts &amp; Investigations</h1>
+          <p className="text-gray-600">Review and investigate candidate land-cover changes detected between the 2020 and 2026 observations.</p>
+        </div>
+
+        {/* Statistics */}
+        {statistics && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 mb-8">
+            {[
+              { label: 'Total', value: statistics.total_alerts ?? 0, cls: 'bg-white border-gray-200 text-gray-900' },
+              { label: 'New', value: statistics.by_status?.new ?? 0, cls: 'bg-blue-50 border-blue-200 text-blue-800' },
+              { label: 'Under Review', value: statistics.by_status?.under_review ?? 0, cls: 'bg-yellow-50 border-yellow-200 text-yellow-800' },
+              { label: 'Confirmed', value: statistics.by_status?.confirmed ?? 0, cls: 'bg-orange-50 border-orange-200 text-orange-800' },
+              { label: 'Resolved', value: statistics.by_status?.resolved ?? 0, cls: 'bg-green-50 border-green-200 text-green-800' },
+            ].map(({ label, value, cls }) => (
+              <div key={label} className={`border rounded-lg p-4 ${cls}`}>
+                <div className="text-2xl font-bold">{value}</div>
+                <div className="text-xs mt-0.5 opacity-75">{label}</div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* List error */}
+        {listError && (
+          <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-6 flex justify-between items-center">
+            <span className="text-red-700 text-sm">{listError}</span>
+            <button onClick={loadList} className="text-sm text-red-700 underline ml-4">Retry</button>
+          </div>
+        )}
+
+        {/* Two-column layout */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Alert List */}
+
+          {/* Left: list */}
           <div className="lg:col-span-1">
-            <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
+            <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
               {/* Filters */}
-              <div className="p-4 border-b border-gray-200 space-y-3">
+              <div className="p-4 border-b border-gray-100 space-y-3">
                 <input
                   type="text"
-                  placeholder="Search alerts..."
+                  placeholder="Search alerts…"
                   value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
+                  onChange={e => setSearchTerm(e.target.value)}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-primary"
                 />
                 <select
                   value={filterStatus}
-                  onChange={(e) => {
-                    setFilterStatus(e.target.value);
-                    setLoading(true);
-                  }}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-primary"
+                  onChange={e => setFilterStatus(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-primary bg-white"
                 >
-                  <option value="">All Statuses</option>
+                  <option value="">All statuses</option>
                   <option value="new">New</option>
                   <option value="under_review">Under Review</option>
                   <option value="confirmed">Confirmed</option>
@@ -524,20 +725,25 @@ export default function Alerts() {
                 </select>
               </div>
 
-              {/* List */}
-              <div className="overflow-y-auto" style={{ maxHeight: 'calc(100vh - 400px)' }}>
-                {filteredAlerts.length === 0 ? (
-                  <div className="p-8 text-center text-gray-500">
-                    <div className="text-4xl mb-2">📋</div>
-                    <div className="text-sm">No alerts found</div>
+              {/* Items */}
+              <div className="overflow-y-auto" style={{ maxHeight: 'calc(100vh - 420px)', minHeight: 120 }}>
+                {loadingList ? (
+                  <div className="p-8 text-center">
+                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-2" />
+                    <p className="text-gray-400 text-sm">Loading…</p>
+                  </div>
+                ) : filteredAlerts.length === 0 ? (
+                  <div className="p-8 text-center text-gray-400">
+                    <div className="text-3xl mb-2">📋</div>
+                    <p className="text-sm">No alerts match the current filter.</p>
                   </div>
                 ) : (
-                  filteredAlerts.map(alert => (
+                  filteredAlerts.map(a => (
                     <AlertListItem
-                      key={alert.alert_id}
-                      alert={alert}
-                      onClick={setSelectedAlert}
-                      isSelected={selectedAlert?.alert_id === alert.alert_id}
+                      key={a.alert_id}
+                      alert={a}
+                      isSelected={selectedAlertId === a.alert_id}
+                      onSelect={setSelectedAlertId}
                     />
                   ))
                 )}
@@ -545,26 +751,41 @@ export default function Alerts() {
             </div>
           </div>
 
-          {/* Alert Detail */}
+          {/* Right: detail */}
           <div className="lg:col-span-2">
-            <div className="bg-white border border-gray-200 rounded-lg overflow-hidden h-full">
-              {selectedAlert ? (
-                <AlertDetail
-                  alert={selectedAlert}
-                  onRefresh={refreshCurrentAlert}
-                  onClose={() => setSelectedAlert(null)}
-                />
-              ) : (
-                <div className="flex items-center justify-center h-full p-8 text-center">
-                  <div>
-                    <div className="text-gray-400 text-6xl mb-4">🔍</div>
-                    <h3 className="text-xl font-semibold text-gray-900 mb-2">No Alert Selected</h3>
-                    <p className="text-gray-600">
-                      Select an alert from the list to view details and manage its investigation status.
-                    </p>
-                  </div>
+            <div className="bg-white border border-gray-200 rounded-xl overflow-hidden" style={{ minHeight: 400 }}>
+              {!selectedAlertId ? (
+                <div className="flex flex-col items-center justify-center h-full p-12 text-center" style={{ minHeight: 400 }}>
+                  <div className="text-5xl mb-4 text-gray-300">🔍</div>
+                  <h3 className="text-lg font-semibold text-gray-700 mb-2">Select an alert</h3>
+                  <p className="text-gray-400 text-sm max-w-xs">
+                    Click any alert in the list to view its full details and investigation workflow.
+                  </p>
                 </div>
-              )}
+              ) : loadingDetail ? (
+                <div className="flex flex-col items-center justify-center h-full p-12" style={{ minHeight: 400 }}>
+                  <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-primary mb-4" />
+                  <p className="text-gray-400 text-sm">Loading alert details…</p>
+                </div>
+              ) : detailError ? (
+                <div className="flex flex-col items-center justify-center h-full p-12 text-center" style={{ minHeight: 400 }}>
+                  <div className="text-4xl mb-3">⚠️</div>
+                  <h3 className="text-lg font-semibold text-gray-900 mb-2">Could not load alert</h3>
+                  <p className="text-gray-500 text-sm mb-6">{detailError}</p>
+                  <button
+                    onClick={() => setSelectedAlertId(selectedAlertId)} // retrigger effect
+                    className="bg-primary text-white px-5 py-2 rounded-lg text-sm hover:bg-primary/90"
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : selectedAlert ? (
+                <AlertDetailPanel
+                  alert={selectedAlert}
+                  onRefresh={refreshCurrent}
+                  onClose={() => { setSelectedAlertId(null); setSelectedAlert(null); }}
+                />
+              ) : null}
             </div>
           </div>
         </div>

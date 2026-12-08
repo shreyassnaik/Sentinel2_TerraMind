@@ -86,6 +86,10 @@ class ApiClient {
     return this.request('/data/monitoring-summary');
   }
 
+  async getTransitionMatrix() {
+    return this.request('/data/transition-matrix');
+  }
+
   getVisualizationUrl(filename) {
     return `${API_BASE}/data/visualizations/${filename}`;
   }
