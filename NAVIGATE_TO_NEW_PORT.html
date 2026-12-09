@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>UPDATED SERVER - NAVIGATE HERE</title>
+    <style>
+        body {
+            background: #0a1428;
+            color: #00ffff;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            text-align: center;
+        }
+        .box {
+            border: 3px solid #00ffff;
+            padding: 40px;
+            border-radius: 20px;
+            background: rgba(0, 255, 255, 0.05);
+            max-width: 600px;
+        }
+        h1 {
+            font-size: 36px;
+            margin-bottom: 20px;
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        a {
+            display: inline-block;
+            margin: 20px 10px;
+            padding: 15px 30px;
+            background: #00ffff;
+            color: #0a1428;
+            text-decoration: none;
+            font-size: 24px;
+            font-weight: bold;
+            border-radius: 10px;
+            transition: all 0.3s;
+        }
+        a:hover {
+            background: #00e5e5;
+            transform: scale(1.05);
+        }
+        .old {
+            color: #ff5555;
+            text-decoration: line-through;
+        }
+        .new {
+            color: #00ff00;
+            font-weight: bold;
+            font-size: 28px;
+        }
+    </style>
+</head>
+<body>
+    <div class="box">
+        <h1>⚠️ SERVER UPDATED ⚠️</h1>
+        <p style="font-size: 20px; margin: 20px 0;">The fixes are on a NEW server!</p>
+        
+        <p class="old">OLD (no changes): http://localhost:5174/lake-3d</p>
+        <p class="new">NEW (with fixes): http://localhost:5175/lake-3d</p>
+        
+        <div>
+            <a href="http://localhost:5175/lake-3d" target="_blank">
+                OPEN FIXED VERSION →
+            </a>
+        </div>
+        
+        <p style="font-size: 14px; margin-top: 30px; color: #aaa;">
+            Click the button above or navigate to:<br>
+            <strong style="color: #00ffff;">http://localhost:5175/lake-3d</strong>
+        </p>
+        
+        <div style="margin-top: 30px; padding: 20px; background: rgba(255, 150, 0, 0.1); border: 1px solid #ff9500; border-radius: 10px;">
+            <strong style="color: #ffb84d;">FIXES APPLIED:</strong>
+            <ul style="list-style: none; padding: 0; margin: 10px 0;">
+                <li>✓ Classification now shows actual multi-class data</li>
+                <li>✓ All 9 candidates now visible at correct positions</li>
+                <li>✓ Bright orange outlines added for visibility</li>
+            </ul>
+        </div>
+    </div>
+</body>
+</html>

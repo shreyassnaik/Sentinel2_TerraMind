@@ -4,6 +4,7 @@ import Aurora from '../components/Aurora';
 import { api } from '../services/api';
 
 export default function Comparison() {
+  const [viewMode, setViewMode] = useState('swipe'); // 'swipe' or 'side-by-side'
   const [dividerPosition, setDividerPosition] = useState(50);
   const [isDragging, setIsDragging] = useState(false);
   const [imagesLoaded, setImagesLoaded] = useState({ before: false, after: false });
@@ -107,127 +108,249 @@ export default function Comparison() {
           </div>
         </div>
 
+        {/* View Mode Controls */}
+        <div className="bg-white rounded-lg border border-gray-200 p-4 mb-6">
+          <div className="flex items-center justify-between flex-wrap gap-4">
+            <div>
+              <h3 className="text-sm font-semibold text-gray-900 mb-1">View Mode</h3>
+              <p className="text-xs text-gray-600">Choose how to compare the two observations</p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setViewMode('swipe')}
+                className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+                  viewMode === 'swipe'
+                    ? 'bg-primary text-white'
+                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <MoveHorizontal className="w-4 h-4" />
+                  <span>Swipe</span>
+                </div>
+              </button>
+              <button
+                onClick={() => setViewMode('side-by-side')}
+                className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+                  viewMode === 'side-by-side'
+                    ? 'bg-primary text-white'
+                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <Calendar className="w-4 h-4" />
+                  <span>Side by Side</span>
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+
         {/* Comparison Container */}
         <div className="bg-white rounded-xl shadow-lg overflow-hidden">
           {/* Instructions */}
           <div className="bg-gray-50 border-b border-gray-200 px-6 py-4">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-sm text-gray-600">
-                <MoveHorizontal className="w-4 h-4" />
-                <span>Drag the divider left or right to compare images</span>
-              </div>
-              <div className="text-sm font-medium text-gray-700">
-                {dividerPosition.toFixed(0)}% / {(100 - dividerPosition).toFixed(0)}%
-              </div>
-            </div>
-          </div>
-
-          {/* Image Comparison Area */}
-          <div 
-            ref={containerRef}
-            className="relative bg-gray-900 select-none"
-            style={{ 
-              aspectRatio: '16/10',
-              cursor: isDragging ? 'ew-resize' : 'default'
-            }}
-          >
-            {/* Loading State */}
-            {!allImagesLoaded && !anyImageError && (
-              <div className="absolute inset-0 flex items-center justify-center bg-gray-900">
-                <div className="text-center text-white">
-                  <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white mx-auto mb-4"></div>
-                  <p className="text-sm">Loading satellite imagery...</p>
-                </div>
-              </div>
-            )}
-
-            {/* Error State */}
-            {anyImageError && (
-              <div className="absolute inset-0 flex items-center justify-center bg-gray-900">
-                <div className="text-center text-white max-w-md px-4">
-                  <div className="text-4xl mb-4">⚠️</div>
-                  <p className="text-lg font-semibold mb-2">Failed to Load Images</p>
-                  <p className="text-sm text-gray-400">
-                    {imageErrors.before && 'Could not load 2020 image. '}
-                    {imageErrors.after && 'Could not load 2026 image. '}
-                    Please ensure the backend server is running.
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {/* After Image (2026) - Full width background */}
-            <div className="absolute inset-0">
-              <img
-                src={afterImageUrl}
-                alt="2026 Satellite Imagery"
-                className="w-full h-full object-cover"
-                style={{ display: imagesLoaded.after ? 'block' : 'none' }}
-                onLoad={() => setImagesLoaded(prev => ({ ...prev, after: true }))}
-                onError={() => setImageErrors(prev => ({ ...prev, after: true }))}
-              />
-              {/* After Label */}
-              {imagesLoaded.after && (
-                <div className="absolute top-4 right-4 bg-black/70 backdrop-blur-sm text-white px-4 py-2 rounded-lg">
-                  <div className="flex items-center gap-2">
-                    <Calendar className="w-4 h-4" />
-                    <div>
-                      <div className="text-xs text-gray-300">After</div>
-                      <div className="font-semibold">Nov 23, 2026</div>
-                    </div>
+              {viewMode === 'swipe' ? (
+                <>
+                  <div className="flex items-center gap-2 text-sm text-gray-600">
+                    <MoveHorizontal className="w-4 h-4" />
+                    <span>Drag the divider left or right to compare images</span>
                   </div>
+                  <div className="text-sm font-medium text-gray-700">
+                    {dividerPosition.toFixed(0)}% / {(100 - dividerPosition).toFixed(0)}%
+                  </div>
+                </>
+              ) : (
+                <div className="flex items-center gap-2 text-sm text-gray-600">
+                  <Calendar className="w-4 h-4" />
+                  <span>Both observations displayed side by side</span>
                 </div>
               )}
             </div>
+          </div>
 
-            {/* Before Image (2020) - Clipped by divider */}
+          {/* Swipe Comparison View */}
+          {viewMode === 'swipe' && (
             <div 
-              className="absolute inset-0 overflow-hidden"
-              style={{ clipPath: `inset(0 ${100 - dividerPosition}% 0 0)` }}
+              ref={containerRef}
+              className="relative bg-gray-900 select-none"
+              style={{ 
+                aspectRatio: '16/10',
+                cursor: isDragging ? 'ew-resize' : 'default'
+              }}
             >
-              <img
-                src={beforeImageUrl}
-                alt="2020 Satellite Imagery"
-                className="w-full h-full object-cover"
-                style={{ display: imagesLoaded.before ? 'block' : 'none' }}
-                onLoad={() => setImagesLoaded(prev => ({ ...prev, before: true }))}
-                onError={() => setImageErrors(prev => ({ ...prev, before: true }))}
-              />
-              {/* Before Label */}
-              {imagesLoaded.before && (
-                <div className="absolute top-4 left-4 bg-black/70 backdrop-blur-sm text-white px-4 py-2 rounded-lg">
-                  <div className="flex items-center gap-2">
-                    <Calendar className="w-4 h-4" />
-                    <div>
-                      <div className="text-xs text-gray-300">Before</div>
-                      <div className="font-semibold">Apr 13, 2020</div>
-                    </div>
+              {/* Loading State */}
+              {!allImagesLoaded && !anyImageError && (
+                <div className="absolute inset-0 flex items-center justify-center bg-gray-900">
+                  <div className="text-center text-white">
+                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white mx-auto mb-4"></div>
+                    <p className="text-sm">Loading satellite imagery...</p>
                   </div>
                 </div>
               )}
-            </div>
 
-            {/* Draggable Divider */}
-            {allImagesLoaded && !anyImageError && (
-              <>
-                {/* Divider Line */}
-                <div
-                  className="absolute top-0 bottom-0 w-1 bg-white shadow-2xl cursor-ew-resize z-10"
-                  style={{ 
-                    left: `${dividerPosition}%`,
-                    transform: 'translateX(-50%)'
-                  }}
-                  onMouseDown={handleMouseDown}
-                  onTouchStart={handleMouseDown}
-                >
-                  {/* Divider Handle */}
-                  <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-10 h-10 bg-white rounded-full shadow-lg flex items-center justify-center cursor-ew-resize border-2 border-gray-300">
-                    <MoveHorizontal className="w-5 h-5 text-gray-700" />
+              {/* Error State */}
+              {anyImageError && (
+                <div className="absolute inset-0 flex items-center justify-center bg-gray-900">
+                  <div className="text-center text-white max-w-md px-4">
+                    <div className="text-4xl mb-4">⚠️</div>
+                    <p className="text-lg font-semibold mb-2">Failed to Load Images</p>
+                    <p className="text-sm text-gray-400">
+                      {imageErrors.before && 'Could not load 2020 image. '}
+                      {imageErrors.after && 'Could not load 2026 image. '}
+                      Please ensure the backend server is running.
+                    </p>
                   </div>
                 </div>
-              </>
-            )}
-          </div>
+              )}
+
+              {/* After Image (2026) - Full width background */}
+              <div className="absolute inset-0">
+                <img
+                  src={afterImageUrl}
+                  alt="2026 Satellite Imagery"
+                  className="w-full h-full object-cover"
+                  style={{ display: imagesLoaded.after ? 'block' : 'none' }}
+                  onLoad={() => setImagesLoaded(prev => ({ ...prev, after: true }))}
+                  onError={() => setImageErrors(prev => ({ ...prev, after: true }))}
+                />
+                {/* After Label */}
+                {imagesLoaded.after && (
+                  <div className="absolute top-4 right-4 bg-black/70 backdrop-blur-sm text-white px-4 py-2 rounded-lg">
+                    <div className="flex items-center gap-2">
+                      <Calendar className="w-4 h-4" />
+                      <div>
+                        <div className="text-xs text-gray-300">After</div>
+                        <div className="font-semibold">Nov 23, 2026</div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Before Image (2020) - Clipped by divider */}
+              <div 
+                className="absolute inset-0 overflow-hidden"
+                style={{ clipPath: `inset(0 ${100 - dividerPosition}% 0 0)` }}
+              >
+                <img
+                  src={beforeImageUrl}
+                  alt="2020 Satellite Imagery"
+                  className="w-full h-full object-cover"
+                  style={{ display: imagesLoaded.before ? 'block' : 'none' }}
+                  onLoad={() => setImagesLoaded(prev => ({ ...prev, before: true }))}
+                  onError={() => setImageErrors(prev => ({ ...prev, before: true }))}
+                />
+                {/* Before Label */}
+                {imagesLoaded.before && (
+                  <div className="absolute top-4 left-4 bg-black/70 backdrop-blur-sm text-white px-4 py-2 rounded-lg">
+                    <div className="flex items-center gap-2">
+                      <Calendar className="w-4 h-4" />
+                      <div>
+                        <div className="text-xs text-gray-300">Before</div>
+                        <div className="font-semibold">Apr 13, 2020</div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Draggable Divider */}
+              {allImagesLoaded && !anyImageError && (
+                <>
+                  {/* Divider Line */}
+                  <div
+                    className="absolute top-0 bottom-0 w-1 bg-white shadow-2xl cursor-ew-resize z-10"
+                    style={{ 
+                      left: `${dividerPosition}%`,
+                      transform: 'translateX(-50%)'
+                    }}
+                    onMouseDown={handleMouseDown}
+                    onTouchStart={handleMouseDown}
+                  >
+                    {/* Divider Handle */}
+                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-10 h-10 bg-white rounded-full shadow-lg flex items-center justify-center cursor-ew-resize border-2 border-gray-300">
+                      <MoveHorizontal className="w-5 h-5 text-gray-700" />
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Side-by-Side Comparison View */}
+          {viewMode === 'side-by-side' && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-0">
+              {/* Before Image (2020) */}
+              <div className="relative bg-gray-900" style={{ aspectRatio: '16/10' }}>
+                {!imagesLoaded.before && !imageErrors.before && (
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-white"></div>
+                  </div>
+                )}
+                {imageErrors.before ? (
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <p className="text-white text-sm">Failed to load 2020 image</p>
+                  </div>
+                ) : (
+                  <img
+                    src={beforeImageUrl}
+                    alt="2020 Satellite Imagery"
+                    className="w-full h-full object-cover"
+                    style={{ display: imagesLoaded.before ? 'block' : 'none' }}
+                    onLoad={() => setImagesLoaded(prev => ({ ...prev, before: true }))}
+                    onError={() => setImageErrors(prev => ({ ...prev, before: true }))}
+                  />
+                )}
+                {imagesLoaded.before && (
+                  <div className="absolute top-4 left-4 bg-black/70 backdrop-blur-sm text-white px-4 py-2 rounded-lg">
+                    <div className="flex items-center gap-2">
+                      <Calendar className="w-4 h-4" />
+                      <div>
+                        <div className="text-xs text-gray-300">Before</div>
+                        <div className="font-semibold">Apr 13, 2020</div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* After Image (2026) */}
+              <div className="relative bg-gray-900" style={{ aspectRatio: '16/10' }}>
+                {!imagesLoaded.after && !imageErrors.after && (
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-white"></div>
+                  </div>
+                )}
+                {imageErrors.after ? (
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <p className="text-white text-sm">Failed to load 2026 image</p>
+                  </div>
+                ) : (
+                  <img
+                    src={afterImageUrl}
+                    alt="2026 Satellite Imagery"
+                    className="w-full h-full object-cover"
+                    style={{ display: imagesLoaded.after ? 'block' : 'none' }}
+                    onLoad={() => setImagesLoaded(prev => ({ ...prev, after: true }))}
+                    onError={() => setImageErrors(prev => ({ ...prev, after: true }))}
+                  />
+                )}
+                {imagesLoaded.after && (
+                  <div className="absolute top-4 right-4 bg-black/70 backdrop-blur-sm text-white px-4 py-2 rounded-lg">
+                    <div className="flex items-center gap-2">
+                      <Calendar className="w-4 h-4" />
+                      <div>
+                        <div className="text-xs text-gray-300">After</div>
+                        <div className="font-semibold">Nov 23, 2026</div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Metadata Footer */}
           <div className="bg-gray-50 border-t border-gray-200 px-6 py-4">

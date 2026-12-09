@@ -71,9 +71,26 @@ const OBSERVATIONS = [
 
 function buildLakeGeometry(polygons) {
   const topGeos = [], wallGeos = [];
+  const b = localBounds(polygons);
+  const uvScaleX = 1 / (b.maxX - b.minX);
+  const uvScaleY = 1 / (b.maxY - b.minY);
+  
   for (const poly of polygons) {
     const shape = buildThreeShape(THREE, poly);
-    topGeos.push(new THREE.ShapeGeometry(shape, 32));
+    const geo = new THREE.ShapeGeometry(shape, 32);
+    
+    // Fix UVs: normalize to 0-1 range based on bounding box
+    const uvAttr = geo.attributes.uv;
+    if (uvAttr) {
+      for (let i = 0; i < uvAttr.count; i++) {
+        const x = geo.attributes.position.getX(i);
+        const y = geo.attributes.position.getY(i);
+        uvAttr.setXY(i, (x - b.minX) * uvScaleX, (y - b.minY) * uvScaleY);
+      }
+      uvAttr.needsUpdate = true;
+    }
+    
+    topGeos.push(geo);
     wallGeos.push(new THREE.ExtrudeGeometry(shape, {
       depth: GEOM.extrudeDepth,
       bevelEnabled: true,
@@ -82,7 +99,7 @@ function buildLakeGeometry(polygons) {
       bevelSegments: 2,
     }));
   }
-  const b = localBounds(polygons);
+  
   return {
     topGeos, wallGeos,
     center: [(b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2],
@@ -158,38 +175,6 @@ function useTexture(url, enabled) {
   }, [url, enabled]);
   
   return state;
-}
-
-function buildClassificationTexture() {
-  const W = 512, H = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d');
-  
-  // Fill with black background first
-  ctx.fillStyle = '#000000';
-  ctx.fillRect(0, 0, W, H);
-  
-  // Paint distinct class zones with BRIGHT colors
-  // These are approximations for visualization - real data should use GeoTIFFs
-  const zones = [
-    { cls: 0, x: 0, y: 0, w: W * 0.65, h: H * 0.65 },     // Water (blue)
-    { cls: 1, x: 0, y: H * 0.65, w: W * 0.35, h: H * 0.35 }, // Wetland (cyan)
-    { cls: 2, x: W * 0.65, y: 0, w: W * 0.35, h: H * 0.5 }, // Built-up (red)
-    { cls: 3, x: W * 0.65, y: H * 0.5, w: W * 0.35, h: H * 0.3 }, // Forest (green)
-    { cls: 4, x: W * 0.35, y: H * 0.65, w: W * 0.3, h: H * 0.35 }, // Cropland (yellow)
-  ];
-  
-  zones.forEach(z => {
-    ctx.fillStyle = CLASS_PALETTE[z.cls].color;
-    ctx.fillRect(z.x, z.y, z.w, z.h);
-  });
-  
-  const texture = new THREE.CanvasTexture(canvas);
-  console.log('[buildClassificationTexture] Created canvas texture', W, 'x', H, 'with', zones.length, 'zones');
-  console.warn('[buildClassificationTexture] WARNING: This is a visualization placeholder. Real classification should use GeoTIFF data.');
-  return texture;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -439,6 +424,7 @@ function BoundaryLines({ lineGeos, center }) {
 function Candidate({ c, center, isSel, isHover, onClick, onHoverCand }) {
   const meshRef = useRef();
   const finRef = useRef();
+  const lineRef = useRef();
   const timeOffset = useMemo(() => Math.random() * Math.PI * 2, []);
 
   const rot = useMemo(() => [-Math.PI / 2, 0, 0], []);
@@ -465,6 +451,22 @@ function Candidate({ c, center, isSel, isHover, onClick, onHoverCand }) {
     transparent: true,
     opacity: isSel ? 1.0 : 0.9,
     depthWrite: false,
+  }), [isSel]);
+
+  // Create outline geometry
+  const lineGeo = useMemo(() => {
+    const pts = c.localRings[0].map(([x, y]) => new THREE.Vector3(x, y, 0));
+    // Close the ring
+    if (pts.length > 0) {
+      pts.push(pts[0].clone());
+    }
+    return new THREE.BufferGeometry().setFromPoints(pts);
+  }, [c.localRings]);
+
+  const lineMat = useMemo(() => new THREE.LineBasicMaterial({
+    color: isSel ? COLORS.candidates.selected : COLORS.candidates.default,
+    linewidth: 3,
+    transparent: false,
   }), [isSel]);
 
   useFrame(({ clock }) => {
@@ -501,6 +503,12 @@ function Candidate({ c, center, isSel, isHover, onClick, onHoverCand }) {
             document.body.style.cursor = 'auto';
             onHoverCand?.(null);
           }}
+        />
+        <line
+          ref={lineRef}
+          geometry={lineGeo}
+          material={lineMat}
+          position={[0, 0, -GEOM.candLift - 0.5]}
         />
       </group>
       <mesh ref={finRef} geometry={finGeo} material={finMat} position={[wx, wy, wz]} />
@@ -850,20 +858,18 @@ export default function Lake3D() {
     }
   }, [boundaryGJ, candidateGJ]);
 
-  // Observation texture
+  // Observation texture (used for imagery mode)
   const obsYearMeta = OBSERVATIONS.find(o => o.key === year);
   const { tex: obsTex, loading: obsLoading, error: obsErr } = useTexture(
     obsYearMeta?.url,
     mode === 'imagery'
   );
 
-  // Classification texture
-  const classTex = useMemo(() => {
-    if (!geo) return null;
-    const tex = buildClassificationTexture();
-    console.log('[Lake3D] Classification texture created');
-    return tex;
-  }, [geo]);
+  // Classification texture (uses same PNG files as imagery, since they contain the classified raster)
+  const { tex: classTex, loading: classLoading, error: classErr } = useTexture(
+    obsYearMeta?.url,
+    mode === 'classification'
+  );
 
   // Handlers
   const handleSelCand = useCallback((c) => {
@@ -965,8 +971,8 @@ export default function Lake3D() {
             setShowCands={setShowCands}
             onReset={handleReset}
             candCount={geo.cands.length}
-            loading={obsLoading}
-            error={obsErr}
+            loading={obsLoading || classLoading}
+            error={obsErr || classErr}
           />
 
           <Legend mode={mode} />
